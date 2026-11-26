@@ -1,0 +1,210 @@
+{
+  "video": "uploads/test_vid1.mp4",
+  "output_dir": "benchmarks/vid1_phaseC_run",
+  "source_video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 29.71,
+    "total_frames": 1189
+  },
+  "peak_rss_mb": 1684.88,
+  "quality_report": {
+    "pipeline_mode": "local_cpu_sfm_surfels",
+    "quality_grade": "GOOD",
+    "registered_frames": 107,
+    "total_frames": 107,
+    "registration_pct": 100.0,
+    "sparse_points": 42620,
+    "final_gaussians": 26522,
+    "median_camera_step": 0.0866,
+    "scene_extent": [
+      2.78,
+      2.456,
+      14.627
+    ],
+    "scale_ratio_p95": 6.67,
+    "mean_reprojection_error": 1.3069,
+    "val_metrics": null,
+    "coverage_completeness_pct": 79.9,
+    "single_view_fraction": 0.0,
+    "well_covered_voxels": 1423,
+    "under_sampled_voxels": 286,
+    "interior_hole_candidates": 72,
+    "weak_regions": [
+      "Upper wall / ceiling transition (narrow baseline)",
+      "Low-angle / floor periphery (narrow baseline)",
+      "Rear-right corner (coverage gap)",
+      "Rear-left corner (narrow baseline)"
+    ],
+    "warnings": [],
+    "keyframe_stats": {
+      "candidates_scanned": 191,
+      "accepted_before_blur_floor": 121,
+      "rejected_low_parallax": 19,
+      "rejected_blur": 14,
+      "rejected_budget": 0,
+      "kept_frames": 107,
+      "median_sharpness": 250.2,
+      "adaptive_blur_floor": 112.59
+    },
+    "fusion_stats": {
+      "raw_submodels": 1,
+      "fused_submodels": 1,
+      "dropped_submodels": 0,
+      "registered_images": 107,
+      "points3D": 44029,
+      "ba_ran": true,
+      "pre_ba_reproj_err_px": 0.647,
+      "post_ba_reproj_err_px": 1.3069
+    },
+    "depth_stats": {
+      "enabled": true,
+      "points_added": 0,
+      "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+    },
+    "stage_timings_s": {
+      "extract_s": 6.02,
+      "masks_s": 6.53,
+      "features_s": 68.99,
+      "matching_s": 476.36,
+      "sfm_fusion_ba_s": 229.25,
+      "depth_s": 6.18,
+      "use_gpu": false,
+      "gaussian_synthesis_s": 0.52,
+      "total_s": 787.98
+    }
+  },
+  "sparse_0_rgb": {
+    "min": [
+      0,
+      0,
+      0
+    ],
+    "mean": [
+      117.4,
+      115.1,
+      115.79
+    ],
+    "max": [
+      255,
+      255,
+      255
+    ],
+    "nonzero_pct": 99.52
+  },
+  "splat_output": {
+    "size_bytes": 848704,
+    "gaussian_count": 26522,
+    "rgb_mean": [
+      117.22,
+      114.86,
+      115.69
+    ],
+    "nonzero_rgb_pct": 99.59,
+    "scale_ratio_p50": 6.667,
+    "scale_ratio_p95": 6.667
+  },
+  "nav_data": {
+    "grid_size": 48,
+    "wall_cells": 182,
+    "pois": 6
+  },
+  "pipeline_return": {
+    "success": true,
+    "gaussians": 26522,
+    "cameras": 107,
+    "elapsed_seconds": 787.98,
+    "splat_size_bytes": 848704,
+    "quality_report": {
+      "pipeline_mode": "local_cpu_sfm_surfels",
+      "quality_grade": "GOOD",
+      "registered_frames": 107,
+      "total_frames": 107,
+      "registration_pct": 100.0,
+      "sparse_points": 42620,
+      "final_gaussians": 26522,
+      "median_camera_step": 0.0866,
+      "scene_extent": [
+        2.78,
+        2.456,
+        14.627
+      ],
+      "scale_ratio_p95": 6.67,
+      "mean_reprojection_error": 1.3069,
+      "val_metrics": null,
+      "coverage_completeness_pct": 79.9,
+      "single_view_fraction": 0.0,
+      "well_covered_voxels": 1423,
+      "under_sampled_voxels": 286,
+      "interior_hole_candidates": 72,
+      "weak_regions": [
+        "Upper wall / ceiling transition (narrow baseline)",
+        "Low-angle / floor periphery (narrow baseline)",
+        "Rear-right corner (coverage gap)",
+        "Rear-left corner (narrow baseline)"
+      ],
+      "warnings": [],
+      "keyframe_stats": {
+        "candidates_scanned": 191,
+        "accepted_before_blur_floor": 121,
+        "rejected_low_parallax": 19,
+        "rejected_blur": 14,
+        "rejected_budget": 0,
+        "kept_frames": 107,
+        "median_sharpness": 250.2,
+        "adaptive_blur_floor": 112.59
+      },
+      "fusion_stats": {
+        "raw_submodels": 1,
+        "fused_submodels": 1,
+        "dropped_submodels": 0,
+        "registered_images": 107,
+        "points3D": 44029,
+        "ba_ran": true,
+        "pre_ba_reproj_err_px": 0.647,
+        "post_ba_reproj_err_px": 1.3069
+      },
+      "depth_stats": {
+        "enabled": true,
+        "points_added": 0,
+        "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+      },
+      "stage_timings_s": {
+        "extract_s": 6.02,
+        "masks_s": 6.53,
+        "features_s": 68.99,
+        "matching_s": 476.36,
+        "sfm_fusion_ba_s": 229.25,
+        "depth_s": 6.18,
+        "use_gpu": false,
+        "gaussian_synthesis_s": 0.52,
+        "total_s": 787.98
+      }
+    },
+    "fusion_stats": {
+      "raw_submodels": 1,
+      "fused_submodels": 1,
+      "dropped_submodels": 0,
+      "registered_images": 107,
+      "points3D": 44029,
+      "ba_ran": true,
+      "pre_ba_reproj_err_px": 0.647,
+      "post_ba_reproj_err_px": 1.3069
+    },
+    "stage_timings_s": {
+      "extract_s": 6.02,
+      "masks_s": 6.53,
+      "features_s": 68.99,
+      "matching_s": 476.36,
+      "sfm_fusion_ba_s": 229.25,
+      "depth_s": 6.18,
+      "use_gpu": false,
+      "gaussian_synthesis_s": 0.52,
+      "total_s": 787.98
+    },
+    "nav_data": {
+      "pois": 6,
+      "grid_size": 48
+    }
+  }
+}

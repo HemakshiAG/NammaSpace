@@ -154,7 +154,7 @@ def audit():
                 status = resp.status
                 coop = resp.headers.get("Cross-Origin-Opener-Policy", "")
                 coep = resp.headers.get("Cross-Origin-Embedder-Policy", "")
-                ok = (status == 200)
+                ok = (status == 200) and (coop == "same-origin") and (coep in ("credentialless", "require-corp"))
                 print(f"[{'PASS' if ok else 'FAIL'}] HTTP {status}: {url} (COOP: '{coop}', COEP: '{coep}')")
                 if not ok: failures += 1
         except Exception as e:

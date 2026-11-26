@@ -477,6 +477,33 @@ html, body {
   gap: 10px;
 }
 
+.quality-switch {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.quality-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.quality-btn.active {
+  background: var(--accent-blue);
+  color: #fff;
+}
+
 .btn-icon {
   background: rgba(15, 23, 42, 0.75);
   backdrop-filter: blur(8px);
@@ -493,6 +520,31 @@ html, body {
 }
 
 /* Live Telemetry HUD */
+.viewer-perf-hud {
+  position: absolute;
+  bottom: 60px;
+  left: 20px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-cyan);
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(8px);
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.viewer-perf-hud:empty {
+  display: none;
+}
+
+.recent-job-status.status-interrupted {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
 .viewer-hud-coords {
   position: absolute;
   bottom: 20px;
@@ -882,4 +934,144 @@ html, body {
   0% { transform: scale(0.9); opacity: 0.7; }
   50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 14px var(--accent-cyan); }
   100% { transform: scale(0.9); opacity: 0.7; }
+}
+
+/* ── Phase 3: Persistent Job History & Viewer NavMesh / POI Controls ───────── */
+.recent-jobs-panel {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.recent-jobs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+}
+
+.recent-jobs-count {
+  font-family: var(--font-mono);
+  color: var(--accent-cyan);
+  background: rgba(56, 189, 248, 0.12);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.recent-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.recent-job-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.recent-job-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.recent-job-name {
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.recent-job-status {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-muted);
+}
+
+.recent-job-status.status-completed {
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--accent-emerald);
+}
+
+.recent-job-status.status-error {
+  background: rgba(244, 63, 94, 0.16);
+  color: var(--accent-rose);
+}
+
+.recent-job-open {
+  padding: 4px 12px !important;
+  font-size: 0.76rem !important;
+}
+
+.poi-jump-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 3px 6px;
+}
+
+.poi-search-input,
+.poi-select {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  outline: none;
+}
+
+.poi-search-input {
+  width: 96px;
+  border-right: 1px solid var(--border-subtle);
+  padding-right: 6px;
+}
+
+.poi-select {
+  cursor: pointer;
+  padding-right: 4px;
+}
+
+.poi-select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.btn-collision-toggle {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-collision-toggle.active {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--accent-emerald);
+  background: rgba(16, 185, 129, 0.12);
 }

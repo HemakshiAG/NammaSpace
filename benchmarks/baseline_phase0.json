@@ -1,0 +1,373 @@
+{
+  "web_scene": {
+    "splat_file": "web\\scene.splat",
+    "size_bytes": 12124352,
+    "gaussian_count": 378886,
+    "camera_count": 58,
+    "scale_ratio_p50": 19.391,
+    "scale_ratio_p95": 25.0,
+    "alpha_p10": 46,
+    "alpha_p50": 220,
+    "alpha_p90": 254
+  },
+  "local_runs": {
+    "test_vid1_run": {
+      "extracted_frames": 96,
+      "submodel_count": 3,
+      "anchor_model": "0",
+      "largest_submodel_images": 59,
+      "largest_submodel_coverage_pct": 61.46,
+      "submodels": {
+        "0": {
+          "images": 59,
+          "points3D": 24584,
+          "reproj_err_px": 0.545,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "1": {
+          "images": 31,
+          "points3D": 2666,
+          "reproj_err_px": 0.6444,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "2": {
+          "images": 23,
+          "points3D": 2013,
+          "reproj_err_px": 0.6574,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "test_vid2_run": {
+      "extracted_frames": 421,
+      "submodel_count": 14,
+      "anchor_model": "0",
+      "largest_submodel_images": 96,
+      "largest_submodel_coverage_pct": 22.8,
+      "submodels": {
+        "0": {
+          "images": 96,
+          "points3D": 13744,
+          "reproj_err_px": 0.5426,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "1": {
+          "images": 24,
+          "points3D": 4875,
+          "reproj_err_px": 0.5692,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "10": {
+          "images": 13,
+          "points3D": 1057,
+          "reproj_err_px": 0.7503,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "11": {
+          "images": 11,
+          "points3D": 33,
+          "reproj_err_px": 0.5123,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "12": {
+          "images": 15,
+          "points3D": 1452,
+          "reproj_err_px": 0.5385,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "13": {
+          "images": 13,
+          "points3D": 3,
+          "reproj_err_px": 0.0,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "2": {
+          "images": 24,
+          "points3D": 802,
+          "reproj_err_px": 0.5031,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "3": {
+          "images": 30,
+          "points3D": 5867,
+          "reproj_err_px": 0.6321,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "4": {
+          "images": 23,
+          "points3D": 4453,
+          "reproj_err_px": 0.6177,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "5": {
+          "images": 41,
+          "points3D": 4423,
+          "reproj_err_px": 0.734,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "6": {
+          "images": 13,
+          "points3D": 2110,
+          "reproj_err_px": 0.3893,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "7": {
+          "images": 34,
+          "points3D": 6395,
+          "reproj_err_px": 0.5435,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "8": {
+          "images": 10,
+          "points3D": 1195,
+          "reproj_err_px": 0.5514,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        },
+        "9": {
+          "images": 17,
+          "points3D": 508,
+          "reproj_err_px": 0.5183,
+          "rgb_min": [
+            0,
+            0,
+            0
+          ],
+          "rgb_mean": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rgb_max": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

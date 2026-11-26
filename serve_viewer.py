@@ -1,3 +1,5 @@
+# DEPRECATED: Legacy standalone viewer test server for test_room_splat/viewer.
+# Use serve_web.py for the active Namma Space portal, upload API, and WebGL2 viewer.
 import http.server
 import os
 from pathlib import Path

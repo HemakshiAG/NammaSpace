@@ -1,3 +1,5 @@
+// DEPRECATED: Legacy standalone CDP script targeting the old roomsplat viewer DOM (#room-name, #coords).
+// Use test_web_experience.mjs for end-to-end validation of the active Namma Space web application.
 // Automated 3D Viewer Navigation Test via Chrome DevTools Protocol (CDP)
 import { writeFileSync } from 'fs';
 import { spawn } from 'child_process';

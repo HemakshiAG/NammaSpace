@@ -1,0 +1,636 @@
+{
+  "runs": {
+    "test_vid1": {
+      "video": "uploads/test_vid1.mp4",
+      "output_dir": "benchmarks/vid1_phaseC_run",
+      "source_video": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 29.71,
+        "total_frames": 1189
+      },
+      "peak_rss_mb": 1684.88,
+      "quality_report": {
+        "pipeline_mode": "local_cpu_sfm_surfels",
+        "quality_grade": "GOOD",
+        "registered_frames": 107,
+        "total_frames": 107,
+        "registration_pct": 100.0,
+        "sparse_points": 42620,
+        "final_gaussians": 26522,
+        "median_camera_step": 0.0866,
+        "scene_extent": [
+          2.78,
+          2.456,
+          14.627
+        ],
+        "scale_ratio_p95": 6.67,
+        "mean_reprojection_error": 1.3069,
+        "val_metrics": null,
+        "coverage_completeness_pct": 79.9,
+        "single_view_fraction": 0.0,
+        "well_covered_voxels": 1423,
+        "under_sampled_voxels": 286,
+        "interior_hole_candidates": 72,
+        "weak_regions": [
+          "Upper wall / ceiling transition (narrow baseline)",
+          "Low-angle / floor periphery (narrow baseline)",
+          "Rear-right corner (coverage gap)",
+          "Rear-left corner (narrow baseline)"
+        ],
+        "warnings": [],
+        "keyframe_stats": {
+          "candidates_scanned": 191,
+          "accepted_before_blur_floor": 121,
+          "rejected_low_parallax": 19,
+          "rejected_blur": 14,
+          "rejected_budget": 0,
+          "kept_frames": 107,
+          "median_sharpness": 250.2,
+          "adaptive_blur_floor": 112.59
+        },
+        "fusion_stats": {
+          "raw_submodels": 1,
+          "fused_submodels": 1,
+          "dropped_submodels": 0,
+          "registered_images": 107,
+          "points3D": 44029,
+          "ba_ran": true,
+          "pre_ba_reproj_err_px": 0.647,
+          "post_ba_reproj_err_px": 1.3069
+        },
+        "depth_stats": {
+          "enabled": true,
+          "points_added": 0,
+          "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+        },
+        "stage_timings_s": {
+          "extract_s": 6.02,
+          "masks_s": 6.53,
+          "features_s": 68.99,
+          "matching_s": 476.36,
+          "sfm_fusion_ba_s": 229.25,
+          "depth_s": 6.18,
+          "use_gpu": false,
+          "gaussian_synthesis_s": 0.52,
+          "total_s": 787.98
+        }
+      },
+      "sparse_0_rgb": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "mean": [
+          117.4,
+          115.1,
+          115.79
+        ],
+        "max": [
+          255,
+          255,
+          255
+        ],
+        "nonzero_pct": 99.52
+      },
+      "splat_output": {
+        "size_bytes": 848704,
+        "gaussian_count": 26522,
+        "rgb_mean": [
+          117.22,
+          114.86,
+          115.69
+        ],
+        "nonzero_rgb_pct": 99.59,
+        "scale_ratio_p50": 6.667,
+        "scale_ratio_p95": 6.667
+      },
+      "nav_data": {
+        "grid_size": 48,
+        "wall_cells": 182,
+        "pois": 6
+      },
+      "pipeline_return": {
+        "success": true,
+        "gaussians": 26522,
+        "cameras": 107,
+        "elapsed_seconds": 787.98,
+        "splat_size_bytes": 848704,
+        "quality_report": {
+          "pipeline_mode": "local_cpu_sfm_surfels",
+          "quality_grade": "GOOD",
+          "registered_frames": 107,
+          "total_frames": 107,
+          "registration_pct": 100.0,
+          "sparse_points": 42620,
+          "final_gaussians": 26522,
+          "median_camera_step": 0.0866,
+          "scene_extent": [
+            2.78,
+            2.456,
+            14.627
+          ],
+          "scale_ratio_p95": 6.67,
+          "mean_reprojection_error": 1.3069,
+          "val_metrics": null,
+          "coverage_completeness_pct": 79.9,
+          "single_view_fraction": 0.0,
+          "well_covered_voxels": 1423,
+          "under_sampled_voxels": 286,
+          "interior_hole_candidates": 72,
+          "weak_regions": [
+            "Upper wall / ceiling transition (narrow baseline)",
+            "Low-angle / floor periphery (narrow baseline)",
+            "Rear-right corner (coverage gap)",
+            "Rear-left corner (narrow baseline)"
+          ],
+          "warnings": [],
+          "keyframe_stats": {
+            "candidates_scanned": 191,
+            "accepted_before_blur_floor": 121,
+            "rejected_low_parallax": 19,
+            "rejected_blur": 14,
+            "rejected_budget": 0,
+            "kept_frames": 107,
+            "median_sharpness": 250.2,
+            "adaptive_blur_floor": 112.59
+          },
+          "fusion_stats": {
+            "raw_submodels": 1,
+            "fused_submodels": 1,
+            "dropped_submodels": 0,
+            "registered_images": 107,
+            "points3D": 44029,
+            "ba_ran": true,
+            "pre_ba_reproj_err_px": 0.647,
+            "post_ba_reproj_err_px": 1.3069
+          },
+          "depth_stats": {
+            "enabled": true,
+            "points_added": 0,
+            "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+          },
+          "stage_timings_s": {
+            "extract_s": 6.02,
+            "masks_s": 6.53,
+            "features_s": 68.99,
+            "matching_s": 476.36,
+            "sfm_fusion_ba_s": 229.25,
+            "depth_s": 6.18,
+            "use_gpu": false,
+            "gaussian_synthesis_s": 0.52,
+            "total_s": 787.98
+          }
+        },
+        "fusion_stats": {
+          "raw_submodels": 1,
+          "fused_submodels": 1,
+          "dropped_submodels": 0,
+          "registered_images": 107,
+          "points3D": 44029,
+          "ba_ran": true,
+          "pre_ba_reproj_err_px": 0.647,
+          "post_ba_reproj_err_px": 1.3069
+        },
+        "stage_timings_s": {
+          "extract_s": 6.02,
+          "masks_s": 6.53,
+          "features_s": 68.99,
+          "matching_s": 476.36,
+          "sfm_fusion_ba_s": 229.25,
+          "depth_s": 6.18,
+          "use_gpu": false,
+          "gaussian_synthesis_s": 0.52,
+          "total_s": 787.98
+        },
+        "nav_data": {
+          "pois": 6,
+          "grid_size": 48
+        }
+      }
+    },
+    "test_vid2": {
+      "video": "uploads/test_vid2.mp4",
+      "output_dir": "benchmarks/vid2_phaseC_run",
+      "source_video": {
+        "width": 848,
+        "height": 478,
+        "fps": 29.76,
+        "total_frames": 5291
+      },
+      "peak_rss_mb": 610.64,
+      "quality_report": {
+        "pipeline_mode": "local_cpu_sfm_surfels",
+        "quality_grade": "LOW_COVERAGE",
+        "registered_frames": 196,
+        "total_frames": 220,
+        "registration_pct": 89.1,
+        "sparse_points": 1901,
+        "final_gaussians": 1552,
+        "median_camera_step": 0.0065,
+        "scene_extent": [
+          246.222,
+          767.684,
+          155.86
+        ],
+        "scale_ratio_p95": 6.67,
+        "mean_reprojection_error": 1.2819,
+        "val_metrics": null,
+        "coverage_completeness_pct": 92.0,
+        "single_view_fraction": 0.0,
+        "well_covered_voxels": 694,
+        "under_sampled_voxels": 13,
+        "interior_hole_candidates": 47,
+        "weak_regions": [
+          "Front-right corner (coverage gap)",
+          "Low-angle / floor periphery (coverage gap)",
+          "Rear-right corner (coverage gap)",
+          "Rear-left corner (coverage gap)"
+        ],
+        "warnings": [
+          "Low Gaussian count (<10k): scene may look sparse; run GPU 3DGS training for dense surfaces."
+        ],
+        "keyframe_stats": {
+          "candidates_scanned": 847,
+          "accepted_before_blur_floor": 604,
+          "rejected_low_parallax": 71,
+          "rejected_blur": 123,
+          "rejected_budget": 261,
+          "kept_frames": 220,
+          "median_sharpness": 106.46,
+          "adaptive_blur_floor": 47.91
+        },
+        "fusion_stats": {
+          "raw_submodels": 2,
+          "fused_submodels": 1,
+          "dropped_submodels": 1,
+          "registered_images": 196,
+          "points3D": 33273,
+          "ba_ran": true,
+          "pre_ba_reproj_err_px": 0.7103,
+          "post_ba_reproj_err_px": 1.2819
+        },
+        "depth_stats": {
+          "enabled": true,
+          "points_added": 0,
+          "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+        },
+        "stage_timings_s": {
+          "extract_s": 12.42,
+          "masks_s": 6.66,
+          "features_s": 43.42,
+          "matching_s": 768.54,
+          "sfm_fusion_ba_s": 316.02,
+          "depth_s": 7.15,
+          "use_gpu": false,
+          "gaussian_synthesis_s": 0.14,
+          "total_s": 1147.78
+        }
+      },
+      "sparse_0_rgb": {
+        "min": [
+          0,
+          0,
+          0
+        ],
+        "mean": [
+          111.43,
+          103.34,
+          101.89
+        ],
+        "max": [
+          255,
+          255,
+          255
+        ],
+        "nonzero_pct": 97.26
+      },
+      "splat_output": {
+        "size_bytes": 49664,
+        "gaussian_count": 1552,
+        "rgb_mean": [
+          115.22,
+          113.32,
+          111.54
+        ],
+        "nonzero_rgb_pct": 95.49,
+        "scale_ratio_p50": 6.667,
+        "scale_ratio_p95": 6.667
+      },
+      "nav_data": {
+        "grid_size": 48,
+        "wall_cells": 12,
+        "pois": 6
+      },
+      "pipeline_return": {
+        "success": true,
+        "gaussians": 1552,
+        "cameras": 196,
+        "elapsed_seconds": 1147.78,
+        "splat_size_bytes": 49664,
+        "quality_report": {
+          "pipeline_mode": "local_cpu_sfm_surfels",
+          "quality_grade": "LOW_COVERAGE",
+          "registered_frames": 196,
+          "total_frames": 220,
+          "registration_pct": 89.1,
+          "sparse_points": 1901,
+          "final_gaussians": 1552,
+          "median_camera_step": 0.0065,
+          "scene_extent": [
+            246.222,
+            767.684,
+            155.86
+          ],
+          "scale_ratio_p95": 6.67,
+          "mean_reprojection_error": 1.2819,
+          "val_metrics": null,
+          "coverage_completeness_pct": 92.0,
+          "single_view_fraction": 0.0,
+          "well_covered_voxels": 694,
+          "under_sampled_voxels": 13,
+          "interior_hole_candidates": 47,
+          "weak_regions": [
+            "Front-right corner (coverage gap)",
+            "Low-angle / floor periphery (coverage gap)",
+            "Rear-right corner (coverage gap)",
+            "Rear-left corner (coverage gap)"
+          ],
+          "warnings": [
+            "Low Gaussian count (<10k): scene may look sparse; run GPU 3DGS training for dense surfaces."
+          ],
+          "keyframe_stats": {
+            "candidates_scanned": 847,
+            "accepted_before_blur_floor": 604,
+            "rejected_low_parallax": 71,
+            "rejected_blur": 123,
+            "rejected_budget": 261,
+            "kept_frames": 220,
+            "median_sharpness": 106.46,
+            "adaptive_blur_floor": 47.91
+          },
+          "fusion_stats": {
+            "raw_submodels": 2,
+            "fused_submodels": 1,
+            "dropped_submodels": 1,
+            "registered_images": 196,
+            "points3D": 33273,
+            "ba_ran": true,
+            "pre_ba_reproj_err_px": 0.7103,
+            "post_ba_reproj_err_px": 1.2819
+          },
+          "depth_stats": {
+            "enabled": true,
+            "points_added": 0,
+            "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+          },
+          "stage_timings_s": {
+            "extract_s": 12.42,
+            "masks_s": 6.66,
+            "features_s": 43.42,
+            "matching_s": 768.54,
+            "sfm_fusion_ba_s": 316.02,
+            "depth_s": 7.15,
+            "use_gpu": false,
+            "gaussian_synthesis_s": 0.14,
+            "total_s": 1147.78
+          }
+        },
+        "fusion_stats": {
+          "raw_submodels": 2,
+          "fused_submodels": 1,
+          "dropped_submodels": 1,
+          "registered_images": 196,
+          "points3D": 33273,
+          "ba_ran": true,
+          "pre_ba_reproj_err_px": 0.7103,
+          "post_ba_reproj_err_px": 1.2819
+        },
+        "stage_timings_s": {
+          "extract_s": 12.42,
+          "masks_s": 6.66,
+          "features_s": 43.42,
+          "matching_s": 768.54,
+          "sfm_fusion_ba_s": 316.02,
+          "depth_s": 7.15,
+          "use_gpu": false,
+          "gaussian_synthesis_s": 0.14,
+          "total_s": 1147.78
+        },
+        "nav_data": {
+          "pois": 6,
+          "grid_size": 48
+        }
+      }
+    }
+  },
+  "video": "uploads/test_vid1.mp4",
+  "output_dir": "benchmarks/vid1_phaseC_run",
+  "source_video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 29.71,
+    "total_frames": 1189
+  },
+  "peak_rss_mb": 1684.88,
+  "quality_report": {
+    "pipeline_mode": "local_cpu_sfm_surfels",
+    "quality_grade": "GOOD",
+    "registered_frames": 107,
+    "total_frames": 107,
+    "registration_pct": 100.0,
+    "sparse_points": 42620,
+    "final_gaussians": 26522,
+    "median_camera_step": 0.0866,
+    "scene_extent": [
+      2.78,
+      2.456,
+      14.627
+    ],
+    "scale_ratio_p95": 6.67,
+    "mean_reprojection_error": 1.3069,
+    "val_metrics": null,
+    "coverage_completeness_pct": 79.9,
+    "single_view_fraction": 0.0,
+    "well_covered_voxels": 1423,
+    "under_sampled_voxels": 286,
+    "interior_hole_candidates": 72,
+    "weak_regions": [
+      "Upper wall / ceiling transition (narrow baseline)",
+      "Low-angle / floor periphery (narrow baseline)",
+      "Rear-right corner (coverage gap)",
+      "Rear-left corner (narrow baseline)"
+    ],
+    "warnings": [],
+    "keyframe_stats": {
+      "candidates_scanned": 191,
+      "accepted_before_blur_floor": 121,
+      "rejected_low_parallax": 19,
+      "rejected_blur": 14,
+      "rejected_budget": 0,
+      "kept_frames": 107,
+      "median_sharpness": 250.2,
+      "adaptive_blur_floor": 112.59
+    },
+    "fusion_stats": {
+      "raw_submodels": 1,
+      "fused_submodels": 1,
+      "dropped_submodels": 0,
+      "registered_images": 107,
+      "points3D": 44029,
+      "ba_ran": true,
+      "pre_ba_reproj_err_px": 0.647,
+      "post_ba_reproj_err_px": 1.3069
+    },
+    "depth_stats": {
+      "enabled": true,
+      "points_added": 0,
+      "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+    },
+    "stage_timings_s": {
+      "extract_s": 6.02,
+      "masks_s": 6.53,
+      "features_s": 68.99,
+      "matching_s": 476.36,
+      "sfm_fusion_ba_s": 229.25,
+      "depth_s": 6.18,
+      "use_gpu": false,
+      "gaussian_synthesis_s": 0.52,
+      "total_s": 787.98
+    }
+  },
+  "sparse_0_rgb": {
+    "min": [
+      0,
+      0,
+      0
+    ],
+    "mean": [
+      117.4,
+      115.1,
+      115.79
+    ],
+    "max": [
+      255,
+      255,
+      255
+    ],
+    "nonzero_pct": 99.52
+  },
+  "splat_output": {
+    "size_bytes": 848704,
+    "gaussian_count": 26522,
+    "rgb_mean": [
+      117.22,
+      114.86,
+      115.69
+    ],
+    "nonzero_rgb_pct": 99.59,
+    "scale_ratio_p50": 6.667,
+    "scale_ratio_p95": 6.667
+  },
+  "nav_data": {
+    "grid_size": 48,
+    "wall_cells": 182,
+    "pois": 6
+  },
+  "pipeline_return": {
+    "success": true,
+    "gaussians": 26522,
+    "cameras": 107,
+    "elapsed_seconds": 787.98,
+    "splat_size_bytes": 848704,
+    "quality_report": {
+      "pipeline_mode": "local_cpu_sfm_surfels",
+      "quality_grade": "GOOD",
+      "registered_frames": 107,
+      "total_frames": 107,
+      "registration_pct": 100.0,
+      "sparse_points": 42620,
+      "final_gaussians": 26522,
+      "median_camera_step": 0.0866,
+      "scene_extent": [
+        2.78,
+        2.456,
+        14.627
+      ],
+      "scale_ratio_p95": 6.67,
+      "mean_reprojection_error": 1.3069,
+      "val_metrics": null,
+      "coverage_completeness_pct": 79.9,
+      "single_view_fraction": 0.0,
+      "well_covered_voxels": 1423,
+      "under_sampled_voxels": 286,
+      "interior_hole_candidates": 72,
+      "weak_regions": [
+        "Upper wall / ceiling transition (narrow baseline)",
+        "Low-angle / floor periphery (narrow baseline)",
+        "Rear-right corner (coverage gap)",
+        "Rear-left corner (narrow baseline)"
+      ],
+      "warnings": [],
+      "keyframe_stats": {
+        "candidates_scanned": 191,
+        "accepted_before_blur_floor": 121,
+        "rejected_low_parallax": 19,
+        "rejected_blur": 14,
+        "rejected_budget": 0,
+        "kept_frames": 107,
+        "median_sharpness": 250.2,
+        "adaptive_blur_floor": 112.59
+      },
+      "fusion_stats": {
+        "raw_submodels": 1,
+        "fused_submodels": 1,
+        "dropped_submodels": 0,
+        "registered_images": 107,
+        "points3D": 44029,
+        "ba_ran": true,
+        "pre_ba_reproj_err_px": 0.647,
+        "post_ba_reproj_err_px": 1.3069
+      },
+      "depth_stats": {
+        "enabled": true,
+        "points_added": 0,
+        "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+      },
+      "stage_timings_s": {
+        "extract_s": 6.02,
+        "masks_s": 6.53,
+        "features_s": 68.99,
+        "matching_s": 476.36,
+        "sfm_fusion_ba_s": 229.25,
+        "depth_s": 6.18,
+        "use_gpu": false,
+        "gaussian_synthesis_s": 0.52,
+        "total_s": 787.98
+      }
+    },
+    "fusion_stats": {
+      "raw_submodels": 1,
+      "fused_submodels": 1,
+      "dropped_submodels": 0,
+      "registered_images": 107,
+      "points3D": 44029,
+      "ba_ran": true,
+      "pre_ba_reproj_err_px": 0.647,
+      "post_ba_reproj_err_px": 1.3069
+    },
+    "stage_timings_s": {
+      "extract_s": 6.02,
+      "masks_s": 6.53,
+      "features_s": 68.99,
+      "matching_s": 476.36,
+      "sfm_fusion_ba_s": 229.25,
+      "depth_s": 6.18,
+      "use_gpu": false,
+      "gaussian_synthesis_s": 0.52,
+      "total_s": 787.98
+    },
+    "nav_data": {
+      "pois": 6,
+      "grid_size": 48
+    }
+  }
+}

@@ -33,7 +33,6 @@
 
       <nav class="nav-links">
         <a href="#workflow" class="nav-link">Capture SOP</a>
-        <a href="#pipeline" class="nav-link">Architecture</a>
         <a href="#specs" class="nav-link">Specifications</a>
         <button id="nav-btn-launch" class="btn-primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
@@ -75,12 +74,12 @@
       <!-- Autonomous Direct Video Reconstruction Portal -->
       <div id="upload-portal-card" class="upload-portal-card">
         <div class="upload-dropzone" id="upload-dropzone">
-          <input type="file" id="video-file-input" accept=".mp4,.mov,.m4v,.avi,.zip,.splat" style="display: none;">
+          <input type="file" id="video-file-input" accept=".mp4,.mov,.m4v,.avi,.zip,.splat,.ksplat,.ply" style="display: none;">
           <div class="upload-icon-wrapper">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </div>
           <div class="upload-title">Drop your Smartphone Room Walkthrough Video Here</div>
-          <div class="upload-subtitle">Accepts .mp4, .mov (or pre-built .splat / .zip) &bull; Automatic 100% 3D Reconstruction</div>
+          <div class="upload-subtitle">Accepts .mp4, .mov (local server) or .splat / .ksplat / .ply / .zip</div>
           <button type="button" id="btn-browse-file" class="btn-primary" style="margin-top: 14px; padding: 8px 22px; font-size: 0.88rem;">
             Browse Video File
           </button>
@@ -130,6 +129,15 @@
             <span id="reconstruction-status-text">Uploading video to autonomous pipeline...</span>
           </div>
         </div>
+
+        <!-- Recent Persistent Reconstructions (local serve_web.py mode) -->
+        <div id="recent-jobs-panel" class="recent-jobs-panel" style="display: none;">
+          <div class="recent-jobs-header">
+            <span>Recent Reconstructions</span>
+            <span id="recent-jobs-count" class="recent-jobs-count"></span>
+          </div>
+          <div id="recent-jobs-list" class="recent-jobs-list"></div>
+        </div>
       </div>
 
       <!-- Preview Window Mockup -->
@@ -140,11 +148,11 @@
             <span class="dot dot-yellow"></span>
             <span class="dot dot-green"></span>
           </div>
-          <span>NammaSpace WebGL2 Viewer — 369,006 Gaussians @ 60 FPS</span>
+          <span>NammaSpace WebGL2 Viewer — 378,886 Gaussians @ 60 FPS</span>
           <span style="font-family: var(--font-mono); color: var(--accent-cyan);">WASD FLY MODE</span>
         </div>
         <div class="hero-preview-content">
-          <img src="../docs/viewer_roaming_verification.png" alt="Namma Space 3D Viewer Roaming Telemetry" class="hero-preview-img" onerror="this.style.display='none'">
+          <img src="./preview.png" alt="Namma Space 3D Viewer Roaming Telemetry" class="hero-preview-img" onerror="this.style.display='none'">
           <div class="hero-preview-overlay">
             <button id="preview-btn-play" class="btn-primary" style="padding: 14px 28px; font-size: 1rem; border-radius: 30px;">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
@@ -236,7 +244,7 @@
           </tr>
           <tr>
             <td><strong>Scene Footprint</strong></td>
-            <td>11.8 MB (369,006 Gaussians)</td>
+            <td>12.12 MB (378,886 Gaussians)</td>
             <td>Streams over HTTP with sub-2s initial load</td>
             <td><span class="badge-ok">VERIFIED</span></td>
           </tr>
@@ -279,34 +287,50 @@
         Return to Overview
       </button>
 
-      <div class="viewer-scene-name">
-        <span style="color: var(--accent-cyan); margin-right: 6px;">●</span> Test Room — Namma Space Spatial Twin
+      <div id="viewer-scene-name" class="viewer-scene-name">
+        <span style="color: var(--accent-cyan); margin-right: 6px;">●</span> <span id="viewer-scene-label">Namma Space Spatial Twin</span>
+        <span id="viewer-quality-badge" class="nav-badge" style="display: none; margin-left: 8px;"></span>
       </div>
 
       <div class="viewer-actions">
+        <div id="poi-jump-group" class="poi-jump-group" style="display: none;">
+          <input id="poi-search" class="poi-search-input" type="search" placeholder="Find POI…" aria-label="Search Points of Interest" />
+          <select id="poi-select" class="poi-select" aria-label="Jump to Point of Interest"></select>
+        </div>
+        <button id="btn-collision-toggle" class="btn-collision-toggle active" title="Toggle 2D NavMesh wall/bounds guard">
+          Nav Guard: ON
+        </button>
+        <div id="quality-switch" class="quality-switch" style="display: none;">
+          <button id="btn-quality-splat" class="quality-btn active" title="Fast 32-byte SH0">Fast (.splat)</button>
+          <button id="btn-quality-hq" class="quality-btn" title="Hyperreal SH2 view-dependent lighting">Hyperreal (SH2)</button>
+        </div>
         <button id="btn-fullscreen" class="btn-icon" title="Toggle Fullscreen">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
         </button>
       </div>
     </div>
 
-    <!-- Live Telemetry Coordinates HUD -->
+    <!-- Live Performance & Telemetry Coordinates HUD -->
+    <div id="viewer-perf-hud" class="viewer-perf-hud"></div>
     <div id="viewer-coords" class="viewer-hud-coords">
-      x:  -4.408  y:   0.569  z:   0.226
+      x:   0.000  y:   0.000  z:   0.000
     </div>
 
     <!-- Controls Guide HUD with Live Key Feedback -->
     <div class="viewer-hud-controls">
       <div class="hud-controls-title">
         <span>NAVIGATION</span>
-        <span style="font-size: 0.68rem; color: var(--accent-cyan); font-weight: 500;">FIRST-PERSON FLY</span>
+        <span style="font-size: 0.68rem; color: var(--accent-cyan); font-weight: 500;">6-DOF FLY</span>
       </div>
       <div class="hud-key-group">
-        <span style="font-size: 0.72rem; width: 60px; display: inline-block;">Fly:</span>
+        <span style="font-size: 0.72rem; width: 60px; display: inline-block;">Move:</span>
         <span id="key-w" class="hud-key">W</span>
         <span id="key-a" class="hud-key">A</span>
         <span id="key-s" class="hud-key">S</span>
         <span id="key-d" class="hud-key">D</span>
+        <span id="key-q" class="hud-key" title="Fly Down">Q</span>
+        <span id="key-e" class="hud-key" title="Fly Up">E</span>
+        <span id="key-shift" class="hud-key" style="padding: 0 5px;" title="Sprint">Shift</span>
       </div>
       <div style="font-size: 0.7rem; color: var(--text-dim); line-height: 1.5;">
         Left-Drag &bull; Orbit View<br>
@@ -349,22 +373,264 @@
   <!-- Application Logic -->
   <script type="module">
     import { NammaSpaceViewer } from './viewer.js';
+    import * as GaussianSplats3D from 'https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.6/build/gaussian-splats-3d.module.js';
 
     let viewerInstance = null;
+    let activeBlobUrl = null;
+    let activeScenePath = './scene.splat';
+    let activeSceneFormat = null;
+    let activeCacheBust = null;
+    let hqScenePath = null;
+    let hqSceneFormat = null;
+
     const landingView = document.getElementById('landing-view');
     const viewerView = document.getElementById('viewer-view');
+    const sceneLabel = document.getElementById('viewer-scene-label');
+    const qualityBadge = document.getElementById('viewer-quality-badge');
+    const qualitySwitch = document.getElementById('quality-switch');
+    const btnQualitySplat = document.getElementById('btn-quality-splat');
+    const btnQualityHq = document.getElementById('btn-quality-hq');
+    const poiJumpGroup = document.getElementById('poi-jump-group');
+    const poiSearch = document.getElementById('poi-search');
+    const poiSelect = document.getElementById('poi-select');
+    const btnCollisionToggle = document.getElementById('btn-collision-toggle');
+    const recentJobsPanel = document.getElementById('recent-jobs-panel');
+    const recentJobsList = document.getElementById('recent-jobs-list');
+    const recentJobsCount = document.getElementById('recent-jobs-count');
 
-    function showViewer() {
+    let collisionEnabled = true;
+    let availablePois = [];
+
+    function renderPoiOptions(filterText = '') {
+      if (!poiSelect || !poiJumpGroup) return;
+      if (!availablePois.length) {
+        poiJumpGroup.style.display = 'none';
+        return;
+      }
+      const q = filterText.trim().toLowerCase();
+      const filtered = q ? availablePois.filter((p) => p.label.toLowerCase().includes(q) || p.id.toLowerCase().includes(q)) : availablePois;
+      const list = filtered.length ? filtered : availablePois;
+      poiSelect.innerHTML = '';
+      for (const poi of list) {
+        const opt = document.createElement('option');
+        opt.value = poi.id;
+        opt.textContent = poi.label;
+        poiSelect.appendChild(opt);
+      }
+      poiJumpGroup.style.display = 'inline-flex';
+    }
+
+    function syncCollisionButton(hasNavGrid = false) {
+      if (!btnCollisionToggle) return;
+      btnCollisionToggle.classList.toggle('active', collisionEnabled);
+      btnCollisionToggle.textContent = collisionEnabled ? 'Nav Guard: ON' : 'Nav Guard: OFF';
+      btnCollisionToggle.title = hasNavGrid
+        ? 'Toggle 2D NavMesh wall & bounds guard'
+        : 'Nav Guard active (no nav_data.json obstacle grid for this scene — free flight)';
+    }
+
+    btnCollisionToggle?.addEventListener('click', () => {
+      collisionEnabled = !collisionEnabled;
+      viewerInstance?.setCollisionEnabled(collisionEnabled);
+      syncCollisionButton(Boolean(viewerInstance?.navData?.occupancy_grid));
+    });
+
+    poiSearch?.addEventListener('input', () => {
+      renderPoiOptions(poiSearch.value);
+    });
+
+    poiSearch?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && poiSelect?.value) {
+        viewerInstance?.jumpToPoi(poiSelect.value);
+      }
+    });
+
+    poiSelect?.addEventListener('change', () => {
+      if (poiSelect.value) {
+        viewerInstance?.jumpToPoi(poiSelect.value);
+      }
+    });
+
+    async function loadRecentJobs() {
+      if (!recentJobsPanel || !recentJobsList) return;
+      try {
+        const res = await fetch('/api/jobs?t=' + Date.now());
+        if (!res.ok) {
+          recentJobsPanel.style.display = 'none';
+          return;
+        }
+        const payload = await res.json();
+        const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+        if (!jobs.length) {
+          recentJobsPanel.style.display = 'none';
+          return;
+        }
+        if (recentJobsCount) recentJobsCount.textContent = `${jobs.length}`;
+        recentJobsList.innerHTML = '';
+        for (const job of jobs.slice(0, 6)) {
+          const item = document.createElement('div');
+          item.className = 'recent-job-item';
+
+          const info = document.createElement('div');
+          info.className = 'recent-job-meta';
+          const title = document.createElement('span');
+          title.className = 'recent-job-name';
+          title.textContent = job.filename || job.job_id;
+          const badge = document.createElement('span');
+          badge.className = `recent-job-status status-${job.status || 'unknown'}`;
+          badge.textContent = String(job.status || 'done').toUpperCase();
+          info.appendChild(title);
+          info.appendChild(badge);
+          item.appendChild(info);
+
+          if (job.status === 'completed') {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn-secondary recent-job-open';
+            btn.textContent = 'Load';
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              btn.textContent = 'Loading…';
+              try {
+                const act = await fetch('/api/jobs/activate', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ job_id: job.job_id }),
+                });
+                const actData = await act.json();
+                if (!act.ok || !actData.success) {
+                  throw new Error(actData.error || 'Failed to activate job');
+                }
+                if (activeBlobUrl) {
+                  URL.revokeObjectURL(activeBlobUrl);
+                  activeBlobUrl = null;
+                }
+                await checkHighDetailAvailability();
+                await loadQualityBadge();
+                showViewer({
+                  scenePath: `./${actData.scene || 'scene.splat'}`,
+                  sceneFormat: null,
+                  cacheBust: Date.now(),
+                });
+              } catch (err) {
+                alert(`Could not activate job: ${err.message}`);
+              } finally {
+                btn.disabled = false;
+                btn.textContent = 'Load';
+              }
+            });
+            item.appendChild(btn);
+          }
+          recentJobsList.appendChild(item);
+        }
+        recentJobsPanel.style.display = 'block';
+      } catch (_) {
+        recentJobsPanel.style.display = 'none';
+      }
+    }
+    loadRecentJobs();
+
+    async function loadQualityBadge() {
+      if (!qualityBadge) return;
+      try {
+        const res = await fetch('./quality_report.json?t=' + Date.now());
+        if (!res.ok) {
+          qualityBadge.style.display = 'none';
+          return;
+        }
+        const q = await res.json();
+        const psnrText = q.val_metrics?.psnr ? ` • ${Number(q.val_metrics.psnr).toFixed(1)} dB` : '';
+        const covText = q.coverage_completeness_pct != null ? ` • ${q.coverage_completeness_pct}% Cov` : '';
+        qualityBadge.textContent = `${q.quality_grade} • ${q.registration_pct ?? '?'}% Reg${covText}${psnrText}`;
+        const tooltipLines = [];
+        if (q.coverage_completeness_pct != null) {
+          const svPct = q.single_view_fraction != null ? ` | Single-view: ${(q.single_view_fraction * 100).toFixed(1)}%` : '';
+          tooltipLines.push(`Surface Coverage: ${q.coverage_completeness_pct}%${svPct}`);
+        }
+        if (Array.isArray(q.weak_regions) && q.weak_regions.length) {
+          tooltipLines.push(`Weak zones: ${q.weak_regions.join(', ')}`);
+        }
+        if (Array.isArray(q.warnings) && q.warnings.length) {
+          tooltipLines.push(...q.warnings);
+        }
+        qualityBadge.title = tooltipLines.length ? tooltipLines.join('\n') : 'Reconstruction quality verified';
+        qualityBadge.style.display = 'inline-block';
+      } catch (_) {
+        qualityBadge.style.display = 'none';
+      }
+    }
+    loadQualityBadge();
+
+    async function checkHighDetailAvailability() {
+      hqScenePath = null;
+      hqSceneFormat = null;
+      try {
+        const ks = await fetch('./scene.ksplat', { method: 'HEAD' });
+        if (ks.ok) {
+          hqScenePath = './scene.ksplat';
+          hqSceneFormat = GaussianSplats3D.SceneFormat.KSplat;
+        }
+      } catch (_) {}
+
+      if (!hqScenePath) {
+        try {
+          const pl = await fetch('./scene.ply', { method: 'HEAD' });
+          if (pl.ok) {
+            hqScenePath = './scene.ply';
+            hqSceneFormat = GaussianSplats3D.SceneFormat.Ply;
+          }
+        } catch (_) {}
+      }
+
+      if (qualitySwitch) {
+        qualitySwitch.style.display = hqScenePath && !activeBlobUrl ? 'inline-flex' : 'none';
+      }
+      if (btnQualityHq && hqScenePath) {
+        btnQualityHq.textContent = hqScenePath.endsWith('.ksplat') ? 'Hyperreal (.ksplat SH2)' : 'Hyperreal (.ply SH2)';
+      }
+    }
+    checkHighDetailAvailability();
+
+    function syncQualityButtons() {
+      const lower = activeScenePath.toLowerCase();
+      const isHq = lower.includes('.ksplat') || lower.includes('.ply');
+      btnQualitySplat?.classList.toggle('active', !isHq);
+      btnQualityHq?.classList.toggle('active', isHq);
+    }
+
+    function showViewer(opts = {}) {
+      if (opts.scenePath) activeScenePath = opts.scenePath;
+      if (opts.sceneFormat !== undefined) activeSceneFormat = opts.sceneFormat;
+      if (opts.cacheBust !== undefined) activeCacheBust = opts.cacheBust;
+
       landingView.classList.add('view-hidden');
       viewerView.classList.remove('view-hidden');
       window.scrollTo(0, 0);
+      syncQualityButtons();
 
-      if (!viewerInstance) {
-        viewerInstance = new NammaSpaceViewer({
-          scenePath: './scene.splat',
-          camerasPath: './cameras.json',
-        });
+      if (viewerInstance) {
+        viewerInstance.dispose();
+        viewerInstance = null;
       }
+
+      viewerInstance = new NammaSpaceViewer({
+        scenePath: activeScenePath,
+        sceneFormat: activeSceneFormat,
+        camerasPath: activeBlobUrl ? null : './cameras.json',
+        navPath: activeBlobUrl ? null : './nav_data.json',
+        collisionEnabled,
+        cacheBust: activeCacheBust,
+        onLoaded: ({ splatCount, isHighDetailSH, pois, hasNavGrid }) => {
+          if (sceneLabel) {
+            const countText = splatCount ? ` (${splatCount.toLocaleString()} Gaussians${isHighDetailSH ? ', SH2' : ''})` : '';
+            sceneLabel.textContent = `Namma Space Spatial Twin${countText}`;
+          }
+          availablePois = Array.isArray(pois) ? pois : [];
+          if (poiSearch) poiSearch.value = '';
+          renderPoiOptions('');
+          syncCollisionButton(hasNavGrid);
+        },
+      });
       viewerInstance.load();
     }
 
@@ -378,13 +644,22 @@
     }
 
     // Attach Event Listeners
-    document.getElementById('nav-btn-launch')?.addEventListener('click', showViewer);
-    document.getElementById('hero-btn-launch')?.addEventListener('click', showViewer);
-    document.getElementById('preview-btn-play')?.addEventListener('click', showViewer);
+    document.getElementById('nav-btn-launch')?.addEventListener('click', () => showViewer());
+    document.getElementById('hero-btn-launch')?.addEventListener('click', () => showViewer());
+    document.getElementById('preview-btn-play')?.addEventListener('click', () => showViewer());
     document.getElementById('viewer-btn-back')?.addEventListener('click', showLanding);
     document.getElementById('error-btn-back')?.addEventListener('click', showLanding);
     document.getElementById('error-btn-retry')?.addEventListener('click', () => {
       if (viewerInstance) viewerInstance.load();
+    });
+
+    btnQualitySplat?.addEventListener('click', () => {
+      showViewer({ scenePath: './scene.splat', sceneFormat: GaussianSplats3D.SceneFormat.Splat });
+    });
+    btnQualityHq?.addEventListener('click', () => {
+      if (hqScenePath) {
+        showViewer({ scenePath: hqScenePath, sceneFormat: hqSceneFormat });
+      }
     });
 
     // ── Autonomous Video Upload & Reconstruction Engine ───────────────────────
@@ -411,7 +686,6 @@
 
     dropzone?.addEventListener('click', () => fileInput.click());
 
-    // Drag-and-drop effects
     ['dragenter', 'dragover'].forEach(ev => {
       dropzone?.addEventListener(ev, (e) => {
         e.preventDefault();
@@ -433,9 +707,11 @@
       }
     });
 
-    fileInput?.addEventListener('change', (e) => {
+    fileInput?.addEventListener('change', () => {
       if (fileInput.files && fileInput.files.length > 0) {
-        handleFileUpload(fileInput.files[0]);
+        const chosen = fileInput.files[0];
+        fileInput.value = '';
+        handleFileUpload(chosen);
       }
     });
 
@@ -479,15 +755,26 @@
 
     let pollInterval = null;
 
+    function resetUploadCard() {
+      if (pollInterval) clearInterval(pollInterval);
+      progressCard.style.display = 'none';
+      dropzone.style.display = 'flex';
+      statusText.style.color = '';
+    }
+
     async function handleFileUpload(file) {
       if (!file) return;
+      const lowerName = file.name.toLowerCase();
 
       progressFilename.textContent = file.name;
-      progressFileBadge.textContent = file.name.endsWith('.zip') ? 'ASSET ZIP' : (file.name.endsWith('.splat') ? 'SPLAT' : 'VIDEO');
+      progressFileBadge.textContent = lowerName.endsWith('.zip')
+        ? 'ASSET ZIP'
+        : (lowerName.endsWith('.ply') ? 'PLY SH2' : (lowerName.endsWith('.ksplat') ? 'KSPLAT' : (lowerName.endsWith('.splat') ? 'SPLAT' : 'VIDEO')));
       dropzone.style.display = 'none';
       progressCard.style.display = 'block';
+      statusText.style.color = '';
       updateStepper('uploading', 5);
-      statusText.textContent = `Uploading ${file.name} (${(file.size / (1024*1024)).toFixed(1)} MB)...`;
+      statusText.textContent = `Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`;
 
       const formData = new FormData();
       formData.append('file', file);
@@ -498,19 +785,43 @@
           body: formData,
         });
 
-        if (!res.ok) {
-          throw new Error(`Server upload error (${res.status}): ${await res.text()}`);
+        // Static host fallback: preview .splat / .ksplat / .ply directly in-browser
+        if (res.status === 404 || res.status === 405) {
+          if (lowerName.endsWith('.splat') || lowerName.endsWith('.ksplat') || lowerName.endsWith('.ply')) {
+            if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
+            activeBlobUrl = URL.createObjectURL(file);
+            const fmt = lowerName.endsWith('.ply')
+              ? GaussianSplats3D.SceneFormat.Ply
+              : (lowerName.endsWith('.ksplat') ? GaussianSplats3D.SceneFormat.KSplat : GaussianSplats3D.SceneFormat.Splat);
+            updateStepper('completed', 100);
+            statusText.textContent = 'Loaded local 3D scene directly in browser! Launching…';
+            setTimeout(() => showViewer({ scenePath: activeBlobUrl, sceneFormat: fmt, cacheBust: null }), 700);
+            return;
+          }
+          throw new Error('Static host mode: video reconstruction requires running "python serve_web.py" locally or Google Colab.');
         }
 
         const data = await res.json();
-        console.log('Upload response:', data);
+        if (!res.ok || data.success === false) {
+          throw new Error(data.error || `Server upload error (${res.status})`);
+        }
+
+        if (activeBlobUrl) {
+          URL.revokeObjectURL(activeBlobUrl);
+          activeBlobUrl = null;
+        }
+        if (data.scene) {
+          activeScenePath = `./${data.scene}`;
+          activeSceneFormat = null;
+        }
 
         if (pollInterval) clearInterval(pollInterval);
         pollInterval = setInterval(pollPipelineStatus, 800);
       } catch (err) {
         console.error('Upload failed:', err);
-        statusText.textContent = `Error: ${err.message}`;
+        statusText.innerHTML = `Error: ${err.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn-secondary" style="padding:2px 10px;font-size:0.75rem;">Try Another</button>`;
         statusText.style.color = 'var(--accent-rose)';
+        document.getElementById('btn-retry-upload')?.addEventListener('click', resetUploadCard);
       }
     }
 
@@ -525,14 +836,26 @@
 
         if (s.status === 'completed') {
           clearInterval(pollInterval);
+          await checkHighDetailAvailability();
+          await loadQualityBadge();
+          await loadRecentJobs();
+          if (s.details && s.details.scene) {
+            activeScenePath = `./${s.details.scene}`;
+            activeSceneFormat = null;
+          } else {
+            activeScenePath = './scene.splat';
+            activeSceneFormat = null;
+          }
           statusText.textContent = 'Reconstruction Complete! Launching 3D Room Twin…';
+          const bust = Date.now();
           setTimeout(() => {
-            showViewer();
-          }, 1200);
+            showViewer({ scenePath: activeScenePath, sceneFormat: activeSceneFormat, cacheBust: bust });
+          }, 900);
         } else if (s.status === 'error') {
           clearInterval(pollInterval);
-          statusText.textContent = `Error: ${s.message}`;
+          statusText.innerHTML = `Error: ${s.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn-secondary" style="padding:2px 10px;font-size:0.75rem;">Reset</button>`;
           statusText.style.color = 'var(--accent-rose)';
+          document.getElementById('btn-retry-upload')?.addEventListener('click', resetUploadCard);
         }
       } catch (e) {
         console.warn('Status poll failed:', e);

@@ -1,0 +1,55 @@
+{
+  "pipeline_mode": "local_cpu_sfm_surfels",
+  "quality_grade": "GOOD",
+  "registered_frames": 107,
+  "total_frames": 107,
+  "registration_pct": 100.0,
+  "sparse_points": 42055,
+  "final_gaussians": 26153,
+  "median_camera_step": 0.0902,
+  "scene_extent": [
+    1.632,
+    2.483,
+    14.692
+  ],
+  "scale_ratio_p95": null,
+  "mean_reprojection_error": 0.6487,
+  "val_metrics": null,
+  "warnings": [],
+  "keyframe_stats": {
+    "candidates_scanned": 191,
+    "accepted_before_blur_floor": 121,
+    "rejected_low_parallax": 19,
+    "rejected_blur": 14,
+    "rejected_budget": 0,
+    "kept_frames": 107,
+    "median_sharpness": 250.2,
+    "adaptive_blur_floor": 112.59
+  },
+  "fusion_stats": {
+    "raw_submodels": 1,
+    "fused_submodels": 1,
+    "dropped_submodels": 0,
+    "registered_images": 107,
+    "points3D": 43490,
+    "ba_ran": true,
+    "pre_ba_reproj_err_px": 0.6487,
+    "post_ba_reproj_err_px": 0.6487
+  },
+  "depth_stats": {
+    "enabled": true,
+    "points_added": 0,
+    "skipped_reason": "transformers/torch unavailable (No module named 'transformers')"
+  },
+  "stage_timings_s": {
+    "extract_s": 6.25,
+    "masks_s": 5.84,
+    "features_s": 66.89,
+    "matching_s": 485.5,
+    "sfm_fusion_ba_s": 230.17,
+    "depth_s": 6.12,
+    "use_gpu": false,
+    "gaussian_synthesis_s": 0.44,
+    "total_s": 795.32
+  }
+}

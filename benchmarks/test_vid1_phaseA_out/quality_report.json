@@ -1,0 +1,39 @@
+{
+  "pipeline_mode": "local_cpu_sfm_surfels",
+  "quality_grade": "FAIR",
+  "registered_frames": 95,
+  "total_frames": 96,
+  "registration_pct": 99.0,
+  "sparse_points": 34752,
+  "final_gaussians": 21503,
+  "median_camera_step": 0.1425,
+  "scene_extent": [
+    1.849,
+    5.716,
+    11.571
+  ],
+  "scale_ratio_p95": null,
+  "mean_reprojection_error": 0.5987,
+  "val_metrics": null,
+  "warnings": [],
+  "fusion_stats": {
+    "raw_submodels": 1,
+    "fused_submodels": 1,
+    "dropped_submodels": 0,
+    "registered_images": 95,
+    "points3D": 36145,
+    "ba_ran": true,
+    "pre_ba_reproj_err_px": 0.5988,
+    "post_ba_reproj_err_px": 0.5987
+  },
+  "stage_timings_s": {
+    "extract_s": 8.43,
+    "masks_s": 3.71,
+    "features_s": 48.74,
+    "matching_s": 631.63,
+    "sfm_fusion_ba_s": 212.85,
+    "use_gpu": false,
+    "gaussian_synthesis_s": 0.25,
+    "total_s": 905.72
+  }
+}
