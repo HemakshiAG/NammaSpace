@@ -427,7 +427,11 @@ class NammaSpaceHandler(http.server.SimpleHTTPRequestHandler):
                             dst_name = "scene" + member_ext
                             with z.open(item) as src:
                                 _atomic_copy_stream(src, WEB_DIR / dst_name)
-                            if extracted_scene is None or member_ext == ".ksplat":
+                            if (
+                                extracted_scene is None
+                                or member_ext == ".ply"
+                                or (member_ext == ".ksplat" and extracted_scene == "scene.splat")
+                            ):
                                 extracted_scene = dst_name
                         elif member_name.lower() == "cameras.json":
                             with z.open(item) as src:

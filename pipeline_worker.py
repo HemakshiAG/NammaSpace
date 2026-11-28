@@ -27,10 +27,12 @@ def extract_video_frames(
     *,
     return_stats: bool = False,
     max_frames: int = 220,
+    enable_rolling_shutter_gating: bool = True,
 ) -> list[Path] | tuple[list[Path], dict]:
     """
     Extracts sharp, motion-adaptive keyframes using downscaled 480px Laplacian
-    variance + adaptive blur floor and Lucas-Kanade optical-flow parallax gating.
+    variance, Lucas-Kanade parallax gating, and rolling-shutter scanline shear +
+    focus-breathing rejection.
     """
     import hybrid_geometry
 
@@ -41,6 +43,7 @@ def extract_video_frames(
         sample_fps=sample_fps,
         max_dim=max_dim,
         max_frames=max_frames,
+        enable_rolling_shutter_gating=enable_rolling_shutter_gating,
         callback=callback,
     )
     if return_stats:
@@ -259,28 +262,39 @@ def solve_camera_poses_colmap(
         if not np.any(cols_check > 0):
             merged_rec.extract_colors_for_all_images(images_dir)
 
-    # Optional lightweight local multi-view depth seeding (only if cached/available locally)
+    # Try sliding-window multi-view foundation pointmaps (VGGT-1B) first if available locally;
+    # otherwise retain align_and_densify_colmap_depth strictly as secondary fallback on low-VRAM/CPU
     t_depth0 = time.time()
-    depth_stats = {"enabled": enable_local_depth, "points_added": 0, "skipped_reason": None}
+    depth_stats = {"enabled": enable_local_depth, "points_added": 0, "skipped_reason": None, "backend": "colmap_secondary_fallback"}
     if enable_local_depth:
         reg_names = [im.name for im in merged_rec.images.values() if im.has_pose]
-        depth_maps, skip_reason = hybrid_geometry.infer_depth_maps_batch(
-            images_dir, reg_names, local_files_only=True
+        mv_pm = hybrid_geometry.reconstruct_multiview_pointmaps(
+            images_dir,
+            reg_names,
+            masks_dir=masks_dir,
+            local_files_only=True,
+            require_foundation=False,
         )
-        if depth_maps:
-            ds = hybrid_geometry.align_and_densify_colmap_depth(
-                merged_rec,
-                images_dir,
-                depth_maps,
-                max_new_points=50_000,
-                grid_stride=24,
-                min_consistent_views=2,
-                rel_depth_tol=0.08,
-                masks_dir=masks_dir,
-            )
-            depth_stats = {"enabled": True, "skipped_reason": None, **ds}
+        if mv_pm.get("used") and mv_pm.get("points_added", 0) > 0:
+            depth_stats = {"enabled": True, "skipped_reason": None, **{k: mv_pm[k] for k in ("backend", "points_added", "seed_normals_computed", "max_stitch_rel_err", "loop_closures") if k in mv_pm}}
         else:
-            depth_stats["skipped_reason"] = skip_reason
+            depth_maps, skip_reason = hybrid_geometry.infer_depth_maps_batch(
+                images_dir, reg_names, local_files_only=True
+            )
+            if depth_maps:
+                ds = hybrid_geometry.align_and_densify_colmap_depth(
+                    merged_rec,
+                    images_dir,
+                    depth_maps,
+                    max_new_points=50_000,
+                    grid_stride=24,
+                    min_consistent_views=2,
+                    rel_depth_tol=0.08,
+                    masks_dir=masks_dir,
+                )
+                depth_stats = {"enabled": True, "backend": "depth_anything_secondary_fallback", "skipped_reason": None, **ds}
+            else:
+                depth_stats["skipped_reason"] = mv_pm.get("skipped_reason") or skip_reason
     depth_s = round(time.time() - t_depth0, 2)
 
     sparse_target = workspace_dir / "sparse" / "0"
@@ -492,9 +506,11 @@ def synthesize_3d_gaussians(
             float(cam["pos"][2] - centroid[2]),
         ]
 
+    overview_spawn = hybrid_geometry.compute_overview_spawn(cam_list)
     cameras_data = {
         "count": len(cam_list),
-        "initial": len(cam_list) // 2 if cam_list else 0,
+        "initial": 0 if cam_list else 0,
+        "overview_spawn": overview_spawn,
         "cameras": cam_list,
     }
     cameras_output_path.parent.mkdir(parents=True, exist_ok=True)

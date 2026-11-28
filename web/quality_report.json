@@ -1,0 +1,48 @@
+{
+  "pipeline_mode": "colab_gsplat_mcmc_hybrid",
+  "quality_grade": "EXCELLENT",
+  "registered_frames": 197,
+  "total_frames": 197,
+  "registration_pct": 100.0,
+  "sparse_points": 62260,
+  "final_gaussians": 109595,
+  "median_camera_step": 0.1169,
+  "scene_extent": [
+    10.18,
+    5.641,
+    9.404
+  ],
+  "scale_ratio_p95": 59.82,
+  "mean_reprojection_error": null,
+  "val_metrics": {
+    "psnr": 21.911893844604492,
+    "ssim": 0.8523064851760864,
+    "lpips": 0.22239644825458527,
+    "cc_psnr": 26.23782730102539,
+    "cc_ssim": 0.8821828961372375,
+    "cc_lpips": 0.20544494688510895,
+    "ellipse_time": 0.0058411693572998045,
+    "num_GS": 500000
+  },
+  "coverage_completeness_pct": 83.1,
+  "single_view_fraction": 0.0,
+  "well_covered_voxels": 3038,
+  "under_sampled_voxels": 368,
+  "interior_hole_candidates": 250,
+  "weak_regions": [
+    "Front-right corner (narrow baseline)",
+    "Low-angle / floor periphery (coverage gap)",
+    "Upper wall / ceiling transition (coverage gap)",
+    "Front-left corner (coverage gap)"
+  ],
+  "warnings": [],
+  "keyframe_stats": {
+    "kept_frames": 197
+  },
+  "fusion_stats": {
+    "post_ba_reproj_err_px": null
+  },
+  "depth_stats": {
+    "resumed_from_stage4": true
+  }
+}

@@ -1,5 +1,5 @@
-// Namma Space — 3D Gaussian Splatting Spatial Viewer Engine
-import * as GaussianSplats3D from 'https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.6/build/gaussian-splats-3d.module.js';
+// Namma Space — 3D Gaussian Splatting Spatial Viewer Engine (Phase H: Full-SH3 & GPU Sort)
+import * as GaussianSplats3D from 'https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.7/build/gaussian-splats-3d.module.js';
 import * as THREE from 'three';
 
 export class NammaSpaceViewer {
@@ -22,15 +22,24 @@ export class NammaSpaceViewer {
     this.navPath = options.navPath !== undefined ? options.navPath : './nav_data.json';
     this.collisionEnabled = options.collisionEnabled !== undefined ? Boolean(options.collisionEnabled) : true;
     this.cacheBust = options.cacheBust || null;
+    this.initialPose = options.initialPose || null;
     this.onLoaded = options.onLoaded || null;
     this.baseFlySpeed = 2.0;
     this.navData = null;
     this.defaultPois = [];
+    this.cameraPath = [];
+    this.isGliding = false;
+    this._glideProgress = 0;
+    this._onGlideChange = options.onGlideChange || null;
     this._splatCount = null;
     this._idleFramesRemaining = 0;
     this._activeFrames = 0;
     this._fpsWindowStart = performance.now();
     this._currentFps = null;
+    this._lowFpsStreak = 0;
+    this._targetDpr = Math.min(window.devicePixelRatio || 1, 2.0);
+    this._currentDpr = this._targetDpr;
+    this._caps = null;
     this._onControlsChange = () => this._markDirty(4);
     this._onResize = () => this._markDirty(3);
 
@@ -132,6 +141,50 @@ export class NammaSpaceViewer {
     return Math.min(6.0, Math.max(0.6, raw));
   }
 
+  _detectRenderCapabilities() {
+    let hasExtFloat = false;
+    try {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2');
+      hasExtFloat = Boolean(gl && gl.getExtension('EXT_color_buffer_float'));
+    } catch (_) {}
+    const hasSharedArray = typeof SharedArrayBuffer !== 'undefined' && Boolean(window.crossOriginIsolated);
+    const maxEngineSH = GaussianSplats3D.SplatBuffer?.CompressionLevels?.[0]?.SphericalHarmonicsDegrees?.[3] ? 3 : 2;
+    return {
+      gpuAcceleratedSort: hasSharedArray && hasExtFloat,
+      hasSharedArray,
+      hasExtFloat,
+      maxEngineSH,
+    };
+  }
+
+  _configureRendererAndControls() {
+    const renderer = this.viewer?.renderer;
+    if (renderer) {
+      if (typeof renderer.setClearColor === 'function') {
+        renderer.setClearColor(0x14171c, 1);
+      }
+      const inspectDpr = Math.min(window.devicePixelRatio || 1, 2.0);
+      this._targetDpr = inspectDpr;
+      if (!this._currentDpr) this._currentDpr = inspectDpr;
+      if (typeof renderer.setPixelRatio === 'function') {
+        renderer.setPixelRatio(this._currentDpr);
+      }
+      if ('outputColorSpace' in renderer && THREE.SRGBColorSpace !== undefined) {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+      }
+      if (THREE.ACESFilmicToneMapping !== undefined) {
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.04;
+      }
+    }
+    const controls = this.viewer?.controls;
+    if (controls && typeof controls === 'object') {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+    }
+  }
+
   _resolveSceneFormat() {
     if (this.sceneFormat) return this.sceneFormat;
     const cleanPath = this.scenePath.split('?')[0].toLowerCase();
@@ -158,6 +211,19 @@ export class NammaSpaceViewer {
       let camPos = undefined;
       let camLookAt = undefined;
 
+      if (this.navPath) {
+        try {
+          const navRes = await fetch(this._withCacheBust(this.navPath));
+          if (navRes.ok) {
+            const nd = await navRes.json();
+            if (nd && nd.bounds && Array.isArray(nd.occupancy_grid)) {
+              this.navData = nd;
+              this.cameraPath = Array.isArray(nd.camera_path) ? nd.camera_path : [];
+            }
+          }
+        } catch (_) {}
+      }
+
       if (this.camerasPath) {
         try {
           const response = await fetch(this._withCacheBust(this.camerasPath));
@@ -165,7 +231,8 @@ export class NammaSpaceViewer {
             const cd = await response.json();
             if (cd && cd.cameras && cd.cameras.length > 0) {
               const initialIdx = cd.initial ?? Math.floor(cd.cameras.length / 2);
-              const cam = cd.cameras[initialIdx] || cd.cameras[0];
+              const navOverview = this.navData?.pois?.find((item) => item.label === 'Overview Spawn');
+              const cam = cd.overview_spawn || navOverview || cd.cameras[initialIdx] || cd.cameras[0];
               const p = cam.pos, fwd = cam.forward;
               camPos = p;
               camLookAt = [p[0] + fwd[0], p[1] + fwd[1], p[2] + fwd[2]];
@@ -174,11 +241,11 @@ export class NammaSpaceViewer {
               const nPois = Math.min(6, cd.cameras.length);
               for (let k = 0; k < nPois; k++) {
                 const idx = nPois === 1 ? 0 : Math.round((k * (cd.cameras.length - 1)) / (nPois - 1));
-                const c = cd.cameras[idx];
+                const c = k === 0 && (cd.overview_spawn || navOverview) ? (cd.overview_spawn || navOverview) : cd.cameras[idx];
                 if (!c || !c.pos || !c.forward) continue;
                 this.defaultPois.push({
                   id: `poi-${k + 1}`,
-                  label: k === 0 ? 'Entry View' : `Viewpoint ${k + 1}`,
+                  label: k === 0 ? 'Overview Spawn' : `Viewpoint ${k + 1}`,
                   pos: c.pos,
                   forward: c.forward,
                   up: c.up || [0, -1, 0],
@@ -191,42 +258,35 @@ export class NammaSpaceViewer {
         }
       }
 
-      if (this.navPath) {
-        try {
-          const navRes = await fetch(this._withCacheBust(this.navPath));
-          if (navRes.ok) {
-            const nd = await navRes.json();
-            if (nd && nd.bounds && Array.isArray(nd.occupancy_grid)) {
-              this.navData = nd;
-            }
-          }
-        } catch (_) {}
+      if (this.initialPose && Array.isArray(this.initialPose.pos) && Array.isArray(this.initialPose.target)) {
+        camPos = this.initialPose.pos;
+        camLookAt = this.initialPose.target;
       }
 
       const fmt = this._resolveSceneFormat();
       const isHighDetailSH = fmt === GaussianSplats3D.SceneFormat.Ply || fmt === GaussianSplats3D.SceneFormat.KSplat;
+      const caps = this._detectRenderCapabilities();
+      this._caps = caps;
+      // Studio Master target: sphericalHarmonicsDegree: 3; guard at engine SplatBuffer ceiling for zero-crash loading
+      const desiredSH = isHighDetailSH ? 3 : 0;
+      const effectiveSH = Math.min(desiredSH, caps.maxEngineSH);
 
-      const viewerOpts = {
-        cameraUp: [0, -1, 0],
+      const baseViewerOpts = {
+        cameraUp: (this.initialPose && Array.isArray(this.initialPose.up)) ? this.initialPose.up : [0, -1, 0],
         selfDrivenMode: true,
         useBuiltInControls: true,
         rootElement: this.container,
         renderMode: GaussianSplats3D.RenderMode.OnChange,
         antialiased: true,
-        sphericalHarmonicsDegree: isHighDetailSH ? 2 : 0,
+        kernel2DSize: 0.3,
+        gpuAcceleratedSort: caps.gpuAcceleratedSort,
+        sphericalHarmonicsDegree: effectiveSH,
       };
 
       if (camPos && camLookAt) {
-        viewerOpts.initialCameraPosition = camPos;
-        viewerOpts.initialCameraLookAt = camLookAt;
+        baseViewerOpts.initialCameraPosition = camPos;
+        baseViewerOpts.initialCameraLookAt = camLookAt;
       }
-
-      if (this.viewer) {
-        try { this.viewer.dispose(); } catch (_) {}
-        this.container.innerHTML = '';
-      }
-
-      this.viewer = new GaussianSplats3D.Viewer(viewerOpts);
 
       const sceneOpts = {
         format: fmt,
@@ -236,20 +296,47 @@ export class NammaSpaceViewer {
           if (this.progressFill) this.progressFill.style.width = `${pct}%`;
           if (this.statusDetail) {
             if (pct < 100) {
-              const label = fmt === GaussianSplats3D.SceneFormat.Ply ? 'SH2 PLY radiance field' : 'Gaussian records';
+              const label = fmt === GaussianSplats3D.SceneFormat.Ply
+                ? 'SH3 Studio PLY radiance field'
+                : (fmt === GaussianSplats3D.SceneFormat.KSplat ? 'SH3 KSplat radiance field' : 'Gaussian preview records');
               this.statusDetail.textContent = `Streaming ${label}… ${pct.toFixed(0)}%`;
             } else {
-              this.statusDetail.textContent = 'Constructing WebAssembly sorting buffers…';
+              this.statusDetail.textContent = caps.gpuAcceleratedSort
+                ? 'Initializing GPU-accelerated sorting buffers…'
+                : 'Constructing WebAssembly sorting buffers…';
             }
           }
         },
       };
       if (isHighDetailSH) {
-        sceneOpts.sphericalHarmonicsDegree = 2;
+        sceneOpts.sphericalHarmonicsDegree = effectiveSH;
       }
 
       const splatUrl = this._withCacheBust(this.scenePath);
-      await this.viewer.addSplatScene(splatUrl, sceneOpts);
+      const initViewerWithOpts = async (opts) => {
+        if (this.viewer) {
+          const old = this.viewer;
+          this.viewer = null;
+          try { await Promise.resolve(old.dispose()); } catch (_) {}
+          if (this.container) this.container.innerHTML = '';
+        }
+        this.viewer = new GaussianSplats3D.Viewer(opts);
+        this._configureRendererAndControls();
+        await this.viewer.addSplatScene(splatUrl, sceneOpts);
+      };
+
+      try {
+        await initViewerWithOpts({ ...baseViewerOpts });
+      } catch (sortErr) {
+        if (baseViewerOpts.gpuAcceleratedSort) {
+          console.warn('[NammaViewer] GPU sort fallback to WASM sort:', sortErr);
+          this._caps = { ...caps, gpuAcceleratedSort: false };
+          await initViewerWithOpts({ ...baseViewerOpts, gpuAcceleratedSort: false });
+        } else {
+          throw sortErr;
+        }
+      }
+      this._configureRendererAndControls();
 
       this.viewer.start();
       this.viewer.controls?.addEventListener?.('change', this._onControlsChange);
@@ -268,6 +355,7 @@ export class NammaSpaceViewer {
           isHighDetailSH,
           pois: this.getPois(),
           hasNavGrid: Boolean(this.navData && this.navData.occupancy_grid),
+          hasCameraPath: this.getGlidePath().length >= 2,
         });
       }
       console.log(`NammaSpaceViewer: 3D scene loaded (${splatCount ?? '?'} splats) in RenderMode.OnChange.`);
@@ -279,6 +367,50 @@ export class NammaSpaceViewer {
 
   setCollisionEnabled(enabled) {
     this.collisionEnabled = Boolean(enabled);
+  }
+
+  getCurrentPose() {
+    if (!this.viewer || !this.viewer.camera) return null;
+    const cam = this.viewer.camera;
+    const tgt = (this.viewer.controls && this.viewer.controls.target)
+      ? this.viewer.controls.target
+      : cam.position.clone().add(new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion));
+    return {
+      pos: [cam.position.x, cam.position.y, cam.position.z],
+      target: [tgt.x, tgt.y, tgt.z],
+      up: [cam.up.x, cam.up.y, cam.up.z],
+    };
+  }
+
+  getGlidePath() {
+    if (Array.isArray(this.cameraPath) && this.cameraPath.length >= 2) {
+      return this.cameraPath;
+    }
+    return this.getPois();
+  }
+
+  startGlide() {
+    const path = this.getGlidePath();
+    if (!this.viewer || !this.viewer.camera || path.length < 2) return false;
+    this.isGliding = true;
+    this._glideProgress = 0;
+    this._markDirty(4);
+    if (this._onGlideChange) this._onGlideChange(true);
+    return true;
+  }
+
+  stopGlide() {
+    if (!this.isGliding) return;
+    this.isGliding = false;
+    if (this._onGlideChange) this._onGlideChange(false);
+  }
+
+  toggleGlide() {
+    if (this.isGliding) {
+      this.stopGlide();
+      return false;
+    }
+    return this.startGlide();
   }
 
   getPois() {
@@ -324,7 +456,9 @@ export class NammaSpaceViewer {
     if (!this.perfEl) return;
     const countPart = this._splatCount ? `${this._splatCount.toLocaleString()} splats` : 'Loading splats';
     const fpsPart = this._currentFps !== null ? `${this._currentFps} FPS` : '-- FPS';
-    this.perfEl.textContent = `${countPart} • ${fpsPart} • OnChange (${modeLabel})`;
+    const sortTag = this._caps?.gpuAcceleratedSort ? 'GPU-Sort' : 'WASM-Sort';
+    const dprTag = this._currentDpr ? `${this._currentDpr.toFixed(1)}x` : '';
+    this.perfEl.textContent = `${countPart} • ${fpsPart} • ${sortTag} ${dprTag} • OnChange (${modeLabel})`;
   }
 
   _isOccupiedXZ(x, z) {
@@ -410,6 +544,36 @@ export class NammaSpaceViewer {
         if (this.keyState.KeyQ) moveDelta.addScaledVector(up, -moveDist);
 
         let renderedThisTick = false;
+        if (this.isGliding) {
+          if (moveDelta.lengthSq() > 0) {
+            this.stopGlide();
+          } else {
+            const path = this.getGlidePath();
+            if (path.length >= 2) {
+              this._glideProgress = (this._glideProgress + dt * 0.45) % (path.length - 1);
+              const idx = Math.floor(this._glideProgress);
+              const alpha = 0.5 - 0.5 * Math.cos(Math.PI * (this._glideProgress - idx));
+              const w0 = path[idx];
+              const w1 = path[Math.min(idx + 1, path.length - 1)];
+              cam.position.set(
+                w0.pos[0] + (w1.pos[0] - w0.pos[0]) * alpha,
+                w0.pos[1] + (w1.pos[1] - w0.pos[1]) * alpha,
+                w0.pos[2] + (w1.pos[2] - w0.pos[2]) * alpha,
+              );
+              const fx = w0.forward[0] + (w1.forward[0] - w0.forward[0]) * alpha;
+              const fy = w0.forward[1] + (w1.forward[1] - w0.forward[1]) * alpha;
+              const fz = w0.forward[2] + (w1.forward[2] - w0.forward[2]) * alpha;
+              if (this.viewer.controls && this.viewer.controls.target) {
+                this.viewer.controls.target.set(cam.position.x + fx, cam.position.y + fy, cam.position.z + fz);
+                this.viewer.controls.update?.();
+              }
+              this._markDirty(2);
+              renderedThisTick = true;
+            } else {
+              this.stopGlide();
+            }
+          }
+        }
         if (moveDelta.lengthSq() > 0) {
           const actualDelta = this._applyNavigationConstraints(cam.position, moveDelta);
           if (actualDelta.lengthSq() > 0) {
@@ -432,10 +596,34 @@ export class NammaSpaceViewer {
           this._activeFrames += 1;
         }
         if (now - this._fpsWindowStart >= 500) {
+          const renderer = this.viewer?.renderer;
+          const nativeCap = Math.min(window.devicePixelRatio || 1, 2.0);
+          const motionCap = Math.min(window.devicePixelRatio || 1, 1.5);
           if (this._activeFrames > 0) {
             this._currentFps = Math.min(240, Math.round((this._activeFrames * 1000) / Math.max(1, now - this._fpsWindowStart)));
+            if (this._currentFps < 35) {
+              this._lowFpsStreak += 1;
+              if (this._lowFpsStreak >= 2 && this._currentDpr > motionCap && renderer?.setPixelRatio) {
+                this._currentDpr = motionCap;
+                renderer.setPixelRatio(this._currentDpr);
+                this._markDirty(2);
+              }
+            } else if (this._currentFps >= 48) {
+              this._lowFpsStreak = 0;
+              if (this._currentDpr < nativeCap && renderer?.setPixelRatio) {
+                this._currentDpr = nativeCap;
+                renderer.setPixelRatio(this._currentDpr);
+                this._markDirty(2);
+              }
+            }
             this._updatePerfHud('Active');
           } else {
+            this._lowFpsStreak = 0;
+            if (this._currentDpr < nativeCap && renderer?.setPixelRatio) {
+              this._currentDpr = nativeCap;
+              renderer.setPixelRatio(this._currentDpr);
+              this._markDirty(1);
+            }
             this._updatePerfHud('Idle');
           }
           this._activeFrames = 0;
@@ -468,7 +656,7 @@ export class NammaSpaceViewer {
     if (this.errorOverlay) this.errorOverlay.style.display = 'none';
   }
 
-  dispose() {
+  async dispose() {
     this.isRunning = false;
     this.resetKeyState();
     window.removeEventListener('keydown', this._onKeyDown);
@@ -483,10 +671,13 @@ export class NammaSpaceViewer {
       this.animationFrameId = null;
     }
     if (this.viewer) {
-      try { this.viewer.dispose(); } catch (_) {}
+      const oldViewer = this.viewer;
       this.viewer = null;
+      try {
+        await Promise.resolve(oldViewer.dispose());
+      } catch (_) {}
     }
-    if (this.container) {
+    if (this.container && !this.isRunning) {
       this.container.innerHTML = '';
     }
   }

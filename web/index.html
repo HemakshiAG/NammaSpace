@@ -297,12 +297,15 @@
           <input id="poi-search" class="poi-search-input" type="search" placeholder="Find POI…" aria-label="Search Points of Interest" />
           <select id="poi-select" class="poi-select" aria-label="Jump to Point of Interest"></select>
         </div>
+        <button id="btn-glide-toggle" class="btn-collision-toggle" style="display: none;" title="Smoothly glide along reconstructed walkthrough path">
+          Walkthrough Tour: OFF
+        </button>
         <button id="btn-collision-toggle" class="btn-collision-toggle active" title="Toggle 2D NavMesh wall/bounds guard">
           Nav Guard: ON
         </button>
         <div id="quality-switch" class="quality-switch" style="display: none;">
-          <button id="btn-quality-splat" class="quality-btn active" title="Fast 32-byte SH0">Fast (.splat)</button>
-          <button id="btn-quality-hq" class="quality-btn" title="Hyperreal SH2 view-dependent lighting">Hyperreal (SH2)</button>
+          <button id="btn-quality-splat" class="quality-btn" title="Lite Preview 32-byte SH0">Lite Preview (.splat)</button>
+          <button id="btn-quality-hq" class="quality-btn active" title="Studio Master full SH3 view-dependent lighting">Studio Master (SH3)</button>
         </div>
         <button id="btn-fullscreen" class="btn-icon" title="Toggle Fullscreen">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
@@ -373,7 +376,7 @@
   <!-- Application Logic -->
   <script type="module">
     import { NammaSpaceViewer } from './viewer.js';
-    import * as GaussianSplats3D from 'https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.6/build/gaussian-splats-3d.module.js';
+    import * as GaussianSplats3D from 'https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.7/build/gaussian-splats-3d.module.js';
 
     let viewerInstance = null;
     let activeBlobUrl = null;
@@ -394,6 +397,7 @@
     const poiSearch = document.getElementById('poi-search');
     const poiSelect = document.getElementById('poi-select');
     const btnCollisionToggle = document.getElementById('btn-collision-toggle');
+    const btnGlideToggle = document.getElementById('btn-glide-toggle');
     const recentJobsPanel = document.getElementById('recent-jobs-panel');
     const recentJobsList = document.getElementById('recent-jobs-list');
     const recentJobsCount = document.getElementById('recent-jobs-count');
@@ -564,32 +568,40 @@
     async function checkHighDetailAvailability() {
       hqScenePath = null;
       hqSceneFormat = null;
+
+      // Phase H: Prioritize lossless Studio Master SH3 .ply -> progressive .ksplat -> Lite Preview .splat
       try {
-        const ks = await fetch('./scene.ksplat', { method: 'HEAD' });
-        if (ks.ok) {
-          hqScenePath = './scene.ksplat';
-          hqSceneFormat = GaussianSplats3D.SceneFormat.KSplat;
+        const pl = await fetch('./scene.ply', { method: 'HEAD' });
+        if (pl.ok) {
+          hqScenePath = './scene.ply';
+          hqSceneFormat = GaussianSplats3D.SceneFormat.Ply;
         }
       } catch (_) {}
 
       if (!hqScenePath) {
         try {
-          const pl = await fetch('./scene.ply', { method: 'HEAD' });
-          if (pl.ok) {
-            hqScenePath = './scene.ply';
-            hqSceneFormat = GaussianSplats3D.SceneFormat.Ply;
+          const ks = await fetch('./scene.ksplat', { method: 'HEAD' });
+          if (ks.ok) {
+            hqScenePath = './scene.ksplat';
+            hqSceneFormat = GaussianSplats3D.SceneFormat.KSplat;
           }
         } catch (_) {}
+      }
+
+      if (hqScenePath && !activeBlobUrl && !activeSceneFormat) {
+        activeScenePath = hqScenePath;
+        activeSceneFormat = hqSceneFormat;
       }
 
       if (qualitySwitch) {
         qualitySwitch.style.display = hqScenePath && !activeBlobUrl ? 'inline-flex' : 'none';
       }
       if (btnQualityHq && hqScenePath) {
-        btnQualityHq.textContent = hqScenePath.endsWith('.ksplat') ? 'Hyperreal (.ksplat SH2)' : 'Hyperreal (.ply SH2)';
+        btnQualityHq.textContent = hqScenePath.endsWith('.ksplat') ? 'Studio Master (.ksplat SH3)' : 'Studio Master (.ply SH3)';
       }
+      syncQualityButtons();
     }
-    checkHighDetailAvailability();
+    const highDetailReadyPromise = checkHighDetailAvailability();
 
     function syncQualityButtons() {
       const lower = activeScenePath.toLowerCase();
@@ -598,10 +610,14 @@
       btnQualityHq?.classList.toggle('active', isHq);
     }
 
-    function showViewer(opts = {}) {
+    async function showViewer(opts = {}) {
+      if (!opts.scenePath && !activeBlobUrl && !activeSceneFormat) {
+        await highDetailReadyPromise;
+      }
       if (opts.scenePath) activeScenePath = opts.scenePath;
       if (opts.sceneFormat !== undefined) activeSceneFormat = opts.sceneFormat;
       if (opts.cacheBust !== undefined) activeCacheBust = opts.cacheBust;
+      const preservedPose = opts.initialPose || null;
 
       landingView.classList.add('view-hidden');
       viewerView.classList.remove('view-hidden');
@@ -609,7 +625,7 @@
       syncQualityButtons();
 
       if (viewerInstance) {
-        viewerInstance.dispose();
+        await viewerInstance.dispose();
         viewerInstance = null;
       }
 
@@ -620,25 +636,36 @@
         navPath: activeBlobUrl ? null : './nav_data.json',
         collisionEnabled,
         cacheBust: activeCacheBust,
-        onLoaded: ({ splatCount, isHighDetailSH, pois, hasNavGrid }) => {
+        initialPose: preservedPose,
+        onGlideChange: (gliding) => {
+          if (!btnGlideToggle) return;
+          btnGlideToggle.classList.toggle('active', gliding);
+          btnGlideToggle.textContent = gliding ? 'Walkthrough Tour: ON' : 'Walkthrough Tour: OFF';
+        },
+        onLoaded: ({ splatCount, isHighDetailSH, pois, hasNavGrid, hasCameraPath }) => {
           if (sceneLabel) {
-            const countText = splatCount ? ` (${splatCount.toLocaleString()} Gaussians${isHighDetailSH ? ', SH2' : ''})` : '';
+            const countText = splatCount ? ` (${splatCount.toLocaleString()} Gaussians${isHighDetailSH ? ', SH3' : ''})` : '';
             sceneLabel.textContent = `Namma Space Spatial Twin${countText}`;
           }
           availablePois = Array.isArray(pois) ? pois : [];
           if (poiSearch) poiSearch.value = '';
           renderPoiOptions('');
           syncCollisionButton(hasNavGrid);
+          if (btnGlideToggle) {
+            btnGlideToggle.style.display = hasCameraPath ? 'inline-flex' : 'none';
+            btnGlideToggle.classList.remove('active');
+            btnGlideToggle.textContent = 'Walkthrough Tour: OFF';
+          }
         },
       });
       viewerInstance.load();
     }
 
-    function showLanding() {
+    async function showLanding() {
       viewerView.classList.add('view-hidden');
       landingView.classList.remove('view-hidden');
       if (viewerInstance) {
-        viewerInstance.dispose();
+        await viewerInstance.dispose();
         viewerInstance = null;
       }
     }
@@ -654,12 +681,17 @@
     });
 
     btnQualitySplat?.addEventListener('click', () => {
-      showViewer({ scenePath: './scene.splat', sceneFormat: GaussianSplats3D.SceneFormat.Splat });
+      const savedPose = viewerInstance?.getCurrentPose?.() || null;
+      showViewer({ scenePath: './scene.splat', sceneFormat: GaussianSplats3D.SceneFormat.Splat, initialPose: savedPose });
     });
     btnQualityHq?.addEventListener('click', () => {
       if (hqScenePath) {
-        showViewer({ scenePath: hqScenePath, sceneFormat: hqSceneFormat });
+        const savedPose = viewerInstance?.getCurrentPose?.() || null;
+        showViewer({ scenePath: hqScenePath, sceneFormat: hqSceneFormat, initialPose: savedPose });
       }
+    });
+    btnGlideToggle?.addEventListener('click', () => {
+      viewerInstance?.toggleGlide?.();
     });
 
     // ── Autonomous Video Upload & Reconstruction Engine ───────────────────────

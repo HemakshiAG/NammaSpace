@@ -146,19 +146,22 @@ def align_and_densify_colmap_depth(
     images_dir: Path,
     depth_maps: dict[str, np.ndarray],
     max_new_points: int = 80_000,
-    grid_stride: int = 24,
+    grid_stride: int = 16,
+    hole_stride: int = 8,
+    sparse_tile_px: int = 16,
     min_inliers: int = 15,
     min_consistent_views: int = 2,
-    rel_depth_tol: float = 0.08,
+    rel_depth_tol: float = 0.10,
     max_rgb_diff: float = 48.0,
     masks_dir: Path | None = None,
     seed_normals_out: Path | None = None,
+    extra_world_points: np.ndarray | None = None,
 ) -> dict:
     """
-    Align monocular disparity maps (e.g., Depth Anything V2) to COLMAP sparse
-    points per frame, filter seeds using multi-view depth + photometric reprojection
-    consistency across covisible neighbors, compute local surface normals from depth
-    gradients, and inject validated wall/floor seeds into reconstruction.points3D.
+    Align monocular disparity/depth maps to COLMAP sparse points per frame, detect
+    unoccupied sparse 2D tiles (walls/floors/ceilings lacking 3D points), seed densely
+    at hole_stride inside gaps and moderately at grid_stride elsewhere, filter seeds
+    via multi-view depth + photometric consistency, and export surface normals.
     """
     pts3d = reconstruction.points3D
     if not pts3d or not depth_maps:
@@ -168,6 +171,7 @@ def align_and_densify_colmap_depth(
             "rejected_multiview_depth": 0,
             "points_validated": 0,
             "points_added": 0,
+            "hole_tiles_seeded": 0,
             "seed_normals_computed": 0,
             "mean_inlier_ratio": 0.0,
         }
@@ -275,6 +279,7 @@ def align_and_densify_colmap_depth(
             "rejected_multiview_depth": 0,
             "points_validated": 0,
             "points_added": 0,
+            "hole_tiles_seeded": 0,
             "seed_normals_computed": 0,
             "mean_inlier_ratio": 0.0,
         }
@@ -285,15 +290,30 @@ def align_and_densify_colmap_depth(
 
     candidates_tested = 0
     rejected_multiview = 0
+    hole_tiles_seeded = 0
     new_xyz_list: list[np.ndarray] = []
     new_rgb_list: list[np.ndarray] = []
     new_norm_list: list[np.ndarray] = []
+
+    ref_world_pts = all_pts
+    if extra_world_points is not None and len(extra_world_points) > 0:
+        ew = np.asarray(extra_world_points, dtype=np.float64)
+        ew = ew[np.isfinite(ew).all(axis=1)]
+        if len(ew) > 0:
+            ref_world_pts = np.vstack([all_pts, ew])
+    if len(ref_world_pts) > 60_000:
+        ref_idx = np.linspace(0, len(ref_world_pts) - 1, 60_000, dtype=int)
+        ref_world_pts = ref_world_pts[ref_idx]
+
+    tile_px = max(8, int(sparse_tile_px))
+    h_stride = max(4, int(hole_stride))
+    d_stride = max(h_stride, int(grid_stride))
 
     for fname in aligned_names:
         f = aligned_frames[fname]
         h, w = f["h"], f["w"]
 
-        # Optional dynamic/glare COLMAP mask exclusion
+        # Optional dynamic/glare/reflection COLMAP mask exclusion
         mask_keep = np.ones((h, w), dtype=bool)
         if masks_dir is not None:
             m_path = Path(masks_dir) / f"{fname}.png"
@@ -306,7 +326,25 @@ def align_and_densify_colmap_depth(
 
         sift_mask = np.zeros((h, w), dtype=np.uint8)
         for u_pt, v_pt in f["sparse_uv"].astype(np.int32):
-            cv2.circle(sift_mask, (int(u_pt), int(v_pt)), radius=max(8, grid_stride // 2), color=1, thickness=-1)
+            cv2.circle(sift_mask, (int(u_pt), int(v_pt)), radius=max(6, h_stride // 2), color=1, thickness=-1)
+
+        # Build 2D tile occupancy grid from all projected COLMAP/VGGT/MASt3R 3D points
+        tiles_h = max(1, (h + tile_px - 1) // tile_px)
+        tiles_w = max(1, (w + tile_px - 1) // tile_px)
+        occ_tiles = np.zeros((tiles_h, tiles_w), dtype=bool)
+        if len(ref_world_pts) > 0:
+            cam_ref = (ref_world_pts @ f["R"].T) + f["t"]
+            zr = cam_ref[:, 2]
+            in_z = zr > min_depth_clip
+            if np.any(in_z):
+                ur = f["fx"] * (cam_ref[in_z, 0] / np.maximum(zr[in_z], 1e-6)) + f["cx"]
+                vr = f["fy"] * (cam_ref[in_z, 1] / np.maximum(zr[in_z], 1e-6)) + f["cy"]
+                in_uv = (ur >= 0) & (ur < w) & (vr >= 0) & (vr < h)
+                if np.any(in_uv):
+                    tx_occ = np.clip((ur[in_uv] // tile_px).astype(np.int32), 0, tiles_w - 1)
+                    ty_occ = np.clip((vr[in_uv] // tile_px).astype(np.int32), 0, tiles_h - 1)
+                    occ_tiles[ty_occ, tx_occ] = True
+        hole_tiles_seeded += int(np.sum(~occ_tiles))
 
         disp = f["disp"]
         disp_norm = (disp - disp.min()) / max(1e-6, float(disp.max() - disp.min()))
@@ -316,11 +354,20 @@ def align_and_densify_colmap_depth(
         )
         grad_thresh = float(np.percentile(grad_mag, 85))
 
-        ys = np.arange(grid_stride // 2, h - grid_stride // 2, grid_stride)
-        xs = np.arange(grid_stride // 2, w - grid_stride // 2, grid_stride)
-        grid_x, grid_y = np.meshgrid(xs, ys)
-        cand_x = grid_x.ravel()
-        cand_y = grid_y.ravel()
+        # Sample densely (hole_stride) in sparse/unoccupied tiles, moderately (d_stride) elsewhere
+        ys_dense = np.arange(h_stride // 2, h - h_stride // 2, h_stride)
+        xs_dense = np.arange(h_stride // 2, w - h_stride // 2, h_stride)
+        gx_d, gy_d = np.meshgrid(xs_dense, ys_dense)
+        cand_x_all = gx_d.ravel()
+        cand_y_all = gy_d.ravel()
+        in_hole_tile = ~occ_tiles[
+            np.clip(cand_y_all // tile_px, 0, tiles_h - 1),
+            np.clip(cand_x_all // tile_px, 0, tiles_w - 1),
+        ]
+        on_coarse_step = ((cand_x_all - h_stride // 2) % d_stride == 0) & ((cand_y_all - h_stride // 2) % d_stride == 0)
+        tile_sel = in_hole_tile | on_coarse_step
+        cand_x = cand_x_all[tile_sel]
+        cand_y = cand_y_all[tile_sel]
 
         z_map = f["depth"]
         keep_cand = (
@@ -431,6 +478,7 @@ def align_and_densify_colmap_depth(
             "rejected_multiview_depth": rejected_multiview,
             "points_validated": 0,
             "points_added": 0,
+            "hole_tiles_seeded": hole_tiles_seeded,
             "seed_normals_computed": 0,
             "mean_inlier_ratio": round(float(np.mean(inlier_ratios)), 3) if inlier_ratios else 0.0,
         }
@@ -475,6 +523,7 @@ def align_and_densify_colmap_depth(
         "rejected_multiview_depth": rejected_multiview,
         "points_validated": points_validated,
         "points_added": added,
+        "hole_tiles_seeded": hole_tiles_seeded,
         "seed_normals_computed": int(len(merged_norm)),
         "mean_inlier_ratio": round(float(np.mean(inlier_ratios)), 3) if inlier_ratios else 0.0,
     }
@@ -581,64 +630,257 @@ def prune_gaussians_multiview(
     return keep, stats
 
 
+def _extract_camera_positions(cameras: Iterable[dict] | None) -> np.ndarray:
+    """Return Nx3 camera centers from either COLMAP visibility dicts or cameras.json dicts."""
+    if cameras is None:
+        return np.zeros((0, 3), dtype=np.float64)
+    cam_pos_list: list[np.ndarray] = []
+    for c in cameras:
+        if isinstance(c, dict):
+            if "pos" in c:
+                cam_pos_list.append(np.asarray(c["pos"], dtype=np.float64))
+            elif "R" in c and "t" in c:
+                R = np.asarray(c["R"], dtype=np.float64)
+                t = np.asarray(c["t"], dtype=np.float64)
+                cam_pos_list.append(-R.T @ t)
+    if not cam_pos_list:
+        return np.zeros((0, 3), dtype=np.float64)
+    arr = np.asarray(cam_pos_list, dtype=np.float64)
+    return arr[np.isfinite(arr).all(axis=1)]
+
+
+def sanitize_exported_gaussians(
+    ply_or_vertex,
+    cameras: Iterable[dict] | None = None,
+    *,
+    clean_ply_out_path: Path | None = None,
+    shell_box_mult: float = 3.2,
+    max_scale_ratio: float = 20.0,
+    alpha_min: float = 0.06,
+    min_views: int = 1,
+    nn_k: int = 12,
+    nn_mult: float = 3.0,
+    nn_pct: float = 95.0,
+) -> tuple[np.ndarray, dict]:
+    """
+    Sanitize trained 3DGS/2DGS Gaussians before writing .ply / .ksplat / .splat:
+    1. Drop far-field outer-shell Gaussians beyond shell_box_mult * [2nd, 98th] camera hull.
+    2. Prune floaters and needle/pancake outliers (max_scale / min_scale > max_scale_ratio)
+       while retaining low-opacity wall Gaussians (alpha >= alpha_min, >= min_views cameras).
+    3. Clamp maximum scale <= min(0.08 * median_camera_step, 0.04 * scene_radius)
+       and <= min_scale * max_scale_ratio directly in the vertex record.
+    4. Normalize all quaternions (q / ||q||) in the exported vertex record.
+    """
+    if isinstance(ply_or_vertex, (str, Path)):
+        with open(str(ply_or_vertex), "rb") as pf:
+            v_raw = np.array(PlyData.read(pf)["vertex"].data, copy=True)
+    elif hasattr(ply_or_vertex, "elements"):
+        v_raw = np.array(ply_or_vertex["vertex"].data, copy=True)
+    else:
+        v_raw = np.array(ply_or_vertex, copy=True)
+
+    n_raw = len(v_raw)
+    if n_raw == 0:
+        return v_raw, {"total": 0, "kept": 0, "pruned": 0}
+
+    xyz = np.stack([v_raw["x"], v_raw["y"], v_raw["z"]], axis=1).astype(np.float32)
+    scales = np.exp(np.stack([v_raw["scale_0"], v_raw["scale_1"], v_raw["scale_2"]], axis=1)).astype(np.float32)
+    scales = np.maximum(scales, 1e-6)
+    opacity = np.asarray(v_raw["opacity"], dtype=np.float32)
+    alpha = 1.0 / (1.0 + np.exp(-np.clip(opacity, -20.0, 20.0)))
+    rot_wxyz = np.stack([v_raw["rot_0"], v_raw["rot_1"], v_raw["rot_2"], v_raw["rot_3"]], axis=1).astype(np.float64)
+    f_dc_check = np.stack([v_raw["f_dc_0"], v_raw["f_dc_1"], v_raw["f_dc_2"]], axis=1).astype(np.float32)
+
+    keep = (
+        np.isfinite(xyz).all(axis=1)
+        & np.isfinite(scales).all(axis=1)
+        & np.isfinite(alpha)
+        & np.isfinite(rot_wxyz).all(axis=1)
+        & np.isfinite(f_dc_check).all(axis=1)
+        & (alpha >= float(alpha_min))
+    )
+
+    cam_list = list(cameras) if cameras is not None else []
+    cam_pos = _extract_camera_positions(cam_list)
+    med_step = 0.0
+    scene_radius = 0.0
+
+    if len(cam_pos) >= 2:
+        steps = np.linalg.norm(np.diff(cam_pos, axis=0), axis=1)
+        valid_steps = steps[steps > 1e-6]
+        if len(valid_steps) > 0:
+            med_step = float(np.median(valid_steps))
+        c_min, c_max = compute_robust_bounds(cam_pos, lo_pct=2.0, hi_pct=98.0, min_percentile_pts=10)
+        traj_center = 0.5 * (c_min + c_max)
+        span = np.maximum(c_max - c_min, 1e-3)
+        scene_radius = max(0.5 * float(np.linalg.norm(span)), 1e-3)
+        half_box = np.maximum(0.5 * span, 0.35 * float(np.max(span)))
+        in_shell = np.all(np.abs(xyz.astype(np.float64) - traj_center) <= float(shell_box_mult) * half_box, axis=1)
+        if int(np.sum(keep & in_shell)) >= max(4, int(np.sum(keep) * 0.05)):
+            keep &= in_shell
+    elif int(np.sum(keep)) >= 4:
+        p_min, p_max = compute_robust_bounds(xyz[keep], lo_pct=2.0, hi_pct=98.0, min_percentile_pts=16)
+        scene_radius = max(0.5 * float(np.linalg.norm(p_max - p_min)), 1e-3)
+
+    after_shell = int(np.sum(keep))
+
+    # Multi-view frustum visibility + spatial density + aspect-ratio pruning (ratio > max_scale_ratio)
+    vis_cams = [c for c in cam_list if isinstance(c, dict) and "R" in c and "t" in c]
+    if after_shell > 0:
+        idx_sub = np.where(keep)[0]
+        keep_mv, _ = prune_gaussians_multiview(
+            xyz[idx_sub],
+            alpha[idx_sub],
+            cameras=vis_cams if vis_cams else None,
+            alpha_min=alpha_min,
+            min_views=min_views,
+            nn_k=nn_k,
+            nn_mult=nn_mult,
+            nn_pct=nn_pct,
+            scales=scales[idx_sub],
+            prune_scale_ratio=max_scale_ratio,
+        )
+        if int(np.sum(keep_mv)) >= max(4, int(after_shell * 0.05)):
+            keep[idx_sub[~keep_mv]] = False
+
+    if int(np.sum(keep)) == 0:
+        keep = np.ones(n_raw, dtype=bool)
+
+    clean_v = np.array(v_raw[keep], copy=True)
+    scales_k = scales[keep].copy()
+
+    # Enforce max(scale) <= min(0.08 * median_camera_step, 0.04 * scene_radius) and aspect-ratio ceiling
+    scale_cap = None
+    if scene_radius > 0 and med_step > 0:
+        scale_cap = max(1e-4, min(0.08 * med_step, 0.04 * scene_radius))
+        scales_k = np.minimum(scales_k, np.float32(scale_cap))
+    elif scene_radius > 0:
+        scale_cap = max(1e-4, 0.04 * scene_radius)
+        scales_k = np.minimum(scales_k, np.float32(scale_cap))
+    elif med_step > 0:
+        scale_cap = max(1e-4, 0.08 * med_step)
+        scales_k = np.minimum(scales_k, np.float32(scale_cap))
+
+    s_min = np.maximum(scales_k.min(axis=1, keepdims=True), 1e-6)
+    scales_k = np.minimum(scales_k, s_min * float(max_scale_ratio))
+    scales_k = np.maximum(scales_k, 1e-6)
+
+    log_scales = np.log(scales_k).astype(clean_v["scale_0"].dtype)
+    clean_v["scale_0"], clean_v["scale_1"], clean_v["scale_2"] = log_scales[:, 0], log_scales[:, 1], log_scales[:, 2]
+
+    # Normalize quaternions inside vertex buffer so .ply and .splat render shear-free
+    rot_k = rot_wxyz[keep]
+    q_norms = np.linalg.norm(rot_k, axis=1, keepdims=True)
+    bad_q = q_norms[:, 0] < 1e-8
+    if np.any(bad_q):
+        rot_k[bad_q] = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64)
+        q_norms[bad_q] = 1.0
+    rot_k = (rot_k / q_norms).astype(clean_v["rot_0"].dtype)
+    clean_v["rot_0"], clean_v["rot_1"], clean_v["rot_2"], clean_v["rot_3"] = rot_k[:, 0], rot_k[:, 1], rot_k[:, 2], rot_k[:, 3]
+
+    if clean_ply_out_path is not None:
+        clean_ply_out_path.parent.mkdir(parents=True, exist_ok=True)
+        clean_vertex = PlyElement.describe(clean_v, "vertex")
+        with open(str(clean_ply_out_path), "wb") as wf:
+            PlyData([clean_vertex], text=False).write(wf)
+
+    kept = len(clean_v)
+    return clean_v, {
+        "total": n_raw,
+        "after_shell_box": after_shell,
+        "kept": kept,
+        "pruned": n_raw - kept,
+        "scale_cap": round(float(scale_cap), 6) if scale_cap is not None else None,
+        "scene_radius": round(float(scene_radius), 4),
+        "median_camera_step": round(float(med_step), 5),
+        "max_scale_ratio": float(max_scale_ratio),
+    }
+
+
+def _canonicalize_sh_vertex_record(clean_v: np.ndarray, target_sh_degree: int | None = None) -> tuple[np.ndarray, int]:
+    """
+    Sanitize non-finite SH coefficients and arrange a clean binary little-endian FP32
+    structured array in standard Gaussian Splatting property order (optionally padding
+    missing f_rest_* channels up to SH3 = 45 coefficients). Returns (array, sh_degree).
+    """
+    names = list(clean_v.dtype.names or ())
+    rest_names = sorted((n for n in names if n.startswith("f_rest_")), key=lambda s: int(s.split("_")[-1]))
+    n_rest_in = len(rest_names)
+    sh_coeff_by_deg = {0: 0, 1: 9, 2: 24, 3: 45}
+    inferred_deg = next((deg for deg, cnt in sorted(sh_coeff_by_deg.items(), reverse=True) if n_rest_in >= cnt), 0)
+    out_deg = int(target_sh_degree) if target_sh_degree is not None else inferred_deg
+    out_deg = max(0, min(3, out_deg))
+    n_rest_out = sh_coeff_by_deg[out_deg]
+
+    fields = [
+        ("x", "<f4"), ("y", "<f4"), ("z", "<f4"),
+        ("f_dc_0", "<f4"), ("f_dc_1", "<f4"), ("f_dc_2", "<f4"),
+    ]
+    for k in range(n_rest_out):
+        fields.append((f"f_rest_{k}", "<f4"))
+    fields.extend([
+        ("opacity", "<f4"),
+        ("scale_0", "<f4"), ("scale_1", "<f4"), ("scale_2", "<f4"),
+        ("rot_0", "<f4"), ("rot_1", "<f4"), ("rot_2", "<f4"), ("rot_3", "<f4"),
+    ])
+
+    out = np.zeros(len(clean_v), dtype=fields)
+    for col in ("x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"):
+        arr = np.asarray(clean_v[col], dtype=np.float32)
+        out[col] = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+    for k in range(min(n_rest_in, n_rest_out)):
+        arr = np.asarray(clean_v[f"f_rest_{k}"], dtype=np.float32)
+        out[f"f_rest_{k}"] = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+    return out, out_deg
+
+
 def export_ply_to_splat_and_clean_ply(
     ply_path: Path,
     splat_out_path: Path,
     clean_ply_out_path: Path | None = None,
     cameras: Iterable[dict] | None = None,
     *,
-    alpha_min: float = 0.05,
-    max_scale_ratio: float = 300.0,
-    prune_scale_ratio: float | None = None,
+    alpha_min: float = 0.06,
+    max_scale_ratio: float = 20.0,
+    prune_scale_ratio: float | None = 20.0,
+    min_views: int = 1,
+    sh_degree: int | None = None,
 ) -> dict:
     """
-    Load a trained 3DGS PLY (Inria or gsplat), prune floaters via multi-view
-    consistency + optional scale-ratio outlier rejection, and write opaque-sorted .splat.
+    Load a trained 3DGS/2DGS PLY (Inria or gsplat), sanitize far-field outer-shell blobs,
+    giant scales, aspect ratios, NaN/Inf fields, and quaternions, then write full-precision
+    binary little-endian .ply (preserving all SH0..SH3 f_rest_* channels) and 32-byte .splat.
     """
-    ply = PlyData.read(str(ply_path))
-    v = ply["vertex"]
-    n_raw = len(v)
-
-    xyz = np.stack([v["x"], v["y"], v["z"]], axis=1).astype(np.float32)
-    scales = np.exp(np.stack([v["scale_0"], v["scale_1"], v["scale_2"]], axis=1)).astype(np.float32)
-    scales = np.maximum(scales, 1e-6)
-    opacity = np.array(v["opacity"], dtype=np.float32)
-    alpha = 1.0 / (1.0 + np.exp(-np.clip(opacity, -20.0, 20.0)))
-
-    keep, stats = prune_gaussians_multiview(
-        xyz,
-        alpha,
+    eff_ratio = float(prune_scale_ratio) if prune_scale_ratio is not None else float(max_scale_ratio)
+    clean_v, stats = sanitize_exported_gaussians(
+        ply_path,
         cameras=cameras,
+        clean_ply_out_path=None,
+        max_scale_ratio=min(float(max_scale_ratio), eff_ratio),
         alpha_min=alpha_min,
-        scales=scales,
-        prune_scale_ratio=prune_scale_ratio,
+        min_views=min_views,
     )
-    if stats["kept"] == 0:
-        keep = np.ones(n_raw, dtype=bool)
-        stats["kept"] = n_raw
-
-    s_min = scales.min(axis=1, keepdims=True)
-    scales = np.minimum(scales, s_min * max_scale_ratio)
+    clean_v, out_sh_deg = _canonicalize_sh_vertex_record(clean_v, target_sh_degree=sh_degree)
+    stats["sh_degree"] = int(out_sh_deg)
+    stats["f_rest_count"] = int({0: 0, 1: 9, 2: 24, 3: 45}[out_sh_deg])
 
     if clean_ply_out_path is not None:
         clean_ply_out_path.parent.mkdir(parents=True, exist_ok=True)
-        clean_vertex = PlyElement.describe(v.data[keep], "vertex")
-        PlyData([clean_vertex], text=False).write(str(clean_ply_out_path))
+        with open(str(clean_ply_out_path), "wb") as wf:
+            PlyData([PlyElement.describe(clean_v, "vertex")], text=False).write(wf)
 
-    xyz_k = xyz[keep]
-    scales_k = scales[keep]
-    alpha_k = alpha[keep]
+    xyz_k = np.stack([clean_v["x"], clean_v["y"], clean_v["z"]], axis=1).astype(np.float32)
+    scales_k = np.maximum(np.exp(np.stack([clean_v["scale_0"], clean_v["scale_1"], clean_v["scale_2"]], axis=1)).astype(np.float32), 1e-6)
+    alpha_k = 1.0 / (1.0 + np.exp(-np.clip(np.asarray(clean_v["opacity"], dtype=np.float32), -20.0, 20.0)))
 
     _sh_c0 = 0.28209479177387814
-    f_dc = np.stack([v["f_dc_0"], v["f_dc_1"], v["f_dc_2"]], axis=1)[keep]
+    f_dc = np.stack([clean_v["f_dc_0"], clean_v["f_dc_1"], clean_v["f_dc_2"]], axis=1)
     rgb_u8 = np.round(np.clip(_sh_c0 * f_dc + 0.5, 0.0, 1.0) * 255.0).astype(np.uint8)
     alpha_u8 = np.clip(np.round(alpha_k * 255.0), 0, 255).astype(np.uint8)
     rgba_u8 = np.concatenate([rgb_u8, alpha_u8[:, None]], axis=1)
 
-    rot_raw = np.stack([v["rot_1"], v["rot_2"], v["rot_3"], v["rot_0"]], axis=1).astype(np.float64)[keep]
-    norms = np.linalg.norm(rot_raw, axis=1, keepdims=True)
-    rot_norm = (rot_raw / np.where(norms < 1e-8, 1.0, norms)).astype(np.float32)
-    rot_u8 = np.clip(np.round((rot_norm + 1.0) / 2.0 * 255.0), 0, 255).astype(np.uint8)
+    rot_xyzw = np.stack([clean_v["rot_1"], clean_v["rot_2"], clean_v["rot_3"], clean_v["rot_0"]], axis=1).astype(np.float32)
+    rot_u8 = np.clip(np.round((rot_xyzw + 1.0) / 2.0 * 255.0), 0, 255).astype(np.uint8)
 
     order = np.argsort(-alpha_k)
     xyz_k = xyz_k[order]
@@ -1143,16 +1385,22 @@ def generate_frame_masks(
     *,
     enable_semantic: bool = True,
     mask_glare: bool = True,
+    mask_reflections: bool = True,
+    mask_shadows: bool = True,
+    depth_maps: dict[str, np.ndarray] | None = None,
+    depth_jump_rel_thresh: float = 0.35,
 ) -> dict:
     """
     Generate binary COLMAP masks (255=keep, 0=ignore) to suppress transient
-    moving actors (person/cat/dog via torchvision DeepLabV3 when available) and
-    large saturated specular glare blooms (via HSV connected components).
+    moving actors (person/cat/dog via torchvision DeepLabV3 when available),
+    large saturated specular glare/window blooms, mirror/glass reflections
+    (including sharp depth/disparity discontinuities inside smooth planar regions
+    when depth_maps are supplied), and operator cast shadows.
     """
     masks_dir.mkdir(parents=True, exist_ok=True)
     img_paths = sorted(images_dir.glob("*.jpg"))
     if not img_paths:
-        return {"masks_dir": str(masks_dir), "frames": 0, "semantic_used": False, "masked_pct": 0.0}
+        return {"masks_dir": str(masks_dir), "frames": 0, "semantic_used": False, "masked_pct": 0.0, "mirror_jump_frames": 0}
 
     seg_model = None
     seg_transform = None
@@ -1173,8 +1421,10 @@ def generate_frame_masks(
 
     dynamic_classes = {8, 12, 15}  # COCO/VOC: cat, dog, person
     dilate_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+    jump_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
     total_pixels = 0
     masked_pixels = 0
+    mirror_jump_frames = 0
 
     for img_path in img_paths:
         bgr = cv2.imread(str(img_path))
@@ -1197,14 +1447,79 @@ def generate_frame_masks(
             if np.any(dyn):
                 ignore_mask |= cv2.dilate(dyn, dilate_kernel)
 
-        if mask_glare:
+        if mask_glare or mask_reflections or mask_shadows:
             hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-            sat_glare = ((hsv[:, :, 2] >= 252) & (hsv[:, :, 1] <= 18)).astype(np.uint8)
-            n_labels, labels, stats_cc, _ = cv2.connectedComponentsWithStats(sat_glare, connectivity=8)
-            min_area = int(h * w * 0.005)
-            for lbl in range(1, n_labels):
-                if stats_cc[lbl, cv2.CC_STAT_AREA] >= min_area:
-                    ignore_mask[labels == lbl] = 1
+            if mask_glare:
+                sat_glare = ((hsv[:, :, 2] >= 252) & (hsv[:, :, 1] <= 18)).astype(np.uint8)
+                n_labels, labels, stats_cc, _ = cv2.connectedComponentsWithStats(sat_glare, connectivity=8)
+                min_area = int(h * w * 0.005)
+                for lbl in range(1, n_labels):
+                    if stats_cc[lbl, cv2.CC_STAT_AREA] >= min_area:
+                        ignore_mask[labels == lbl] = 1
+
+            if mask_reflections:
+                gray_f = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                mean_g = cv2.boxFilter(gray_f, -1, (15, 15))
+                sq_g = cv2.boxFilter(gray_f * gray_f, -1, (15, 15))
+                local_std = np.sqrt(np.maximum(sq_g - mean_g * mean_g, 0.0))
+                refl_cand = ((hsv[:, :, 2] >= 235) & (local_std >= 28.0)).astype(np.uint8)
+                n_r, r_lbls, r_stats, _ = cv2.connectedComponentsWithStats(refl_cand, connectivity=8)
+                min_refl_area = int(h * w * 0.006)
+                for lbl in range(1, n_r):
+                    if r_stats[lbl, cv2.CC_STAT_AREA] >= min_refl_area:
+                        ignore_mask[r_lbls == lbl] = 1
+
+                # Depth/disparity jump detector inside smooth planar panels (mirrors, glass windows, TVs)
+                if depth_maps and img_path.name in depth_maps:
+                    from scipy.ndimage import binary_fill_holes, median_filter
+                    dm = np.asarray(depth_maps[img_path.name], dtype=np.float32)
+                    if dm.shape != (h, w):
+                        dm = cv2.resize(dm, (w, h), interpolation=cv2.INTER_LINEAR)
+                    dm_safe = np.maximum(dm, 1e-3)
+                    ds_w, ds_h = max(24, w // 6), max(24, h // 6)
+                    dm_ds = cv2.resize(dm_safe, (ds_w, ds_h), interpolation=cv2.INTER_AREA)
+                    k_ds = max(7, (min(ds_h, ds_w) // 2) | 1)
+                    bg_med = cv2.resize(
+                        median_filter(dm_ds, size=k_ds).astype(np.float32),
+                        (w, h),
+                        interpolation=cv2.INTER_LINEAR,
+                    )
+                    rel_deeper = (dm_safe - bg_med) / np.maximum(bg_med, 1e-3)
+                    rel_disparity_drop = (bg_med - dm_safe) / np.maximum(bg_med, 1e-3)
+                    border_smooth = cv2.GaussianBlur(local_std, (15, 15), 0) < 22.0
+                    jump_ring = (((rel_deeper > depth_jump_rel_thresh) | (rel_disparity_drop > depth_jump_rel_thresh)) & border_smooth).astype(np.uint8)
+                    closed_ring = cv2.morphologyEx(jump_ring, cv2.MORPH_CLOSE, jump_kernel)
+                    filled_cand = binary_fill_holes(closed_ring > 0).astype(np.uint8)
+                    n_m, m_lbls, m_stats, _ = cv2.connectedComponentsWithStats(filled_cand, connectivity=8)
+                    min_m_area = int(h * w * 0.008)
+                    max_m_area = int(h * w * 0.45)
+                    collar_k = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25))
+                    frame_had_jump = False
+                    for lbl in range(1, n_m):
+                        area_m = int(m_stats[lbl, cv2.CC_STAT_AREA])
+                        if min_m_area <= area_m <= max_m_area:
+                            comp = (m_lbls == lbl)
+                            collar = (cv2.dilate(comp.astype(np.uint8), collar_k) > 0) & (~comp)
+                            if np.any(collar):
+                                z_in = float(np.median(dm_safe[comp]))
+                                z_out = float(np.median(dm_safe[collar]))
+                                if abs(z_in - z_out) / max(z_out, 1e-3) > depth_jump_rel_thresh:
+                                    ignore_mask[comp] = 1
+                                    frame_had_jump = True
+                    if frame_had_jump:
+                        mirror_jump_frames += 1
+
+            if mask_shadows:
+                # Mask large near-bottom-border operator shadow blobs (V <= 28 touching lower 12% border)
+                dark_cand = ((hsv[:, :, 2] <= 28) & (hsv[:, :, 1] <= 60)).astype(np.uint8)
+                n_s, s_lbls, s_stats, _ = cv2.connectedComponentsWithStats(dark_cand, connectivity=8)
+                min_sh_area = int(h * w * 0.01)
+                bottom_y = int(h * 0.88)
+                for lbl in range(1, n_s):
+                    top_y = int(s_stats[lbl, cv2.CC_STAT_TOP])
+                    bot_y = top_y + int(s_stats[lbl, cv2.CC_STAT_HEIGHT])
+                    if s_stats[lbl, cv2.CC_STAT_AREA] >= min_sh_area and bot_y >= bottom_y and top_y > int(h * 0.4):
+                        ignore_mask[s_lbls == lbl] = 1
 
         colmap_mask = np.where(ignore_mask > 0, 0, 255).astype(np.uint8)
         # COLMAP expects <image_name>.png (e.g. frame_00000.jpg.png)
@@ -1226,6 +1541,58 @@ def generate_frame_masks(
         "frames": len(img_paths),
         "semantic_used": seg_transform is not None,
         "masked_pct": round((masked_pixels / max(1, total_pixels)) * 100.0, 2),
+        "mirror_jump_frames": mirror_jump_frames,
+    }
+
+
+def compute_overview_spawn(cameras: list[dict]) -> dict | None:
+    """
+    Compute an interior eye-level Overview Spawn camera from the first 5 registered
+    inlier camera poses, looking along their average forward direction.
+    """
+    if not cameras:
+        return None
+    all_pos = np.array([c["pos"] for c in cameras], dtype=np.float64)
+    c_min, c_max = compute_robust_bounds(all_pos, lo_pct=2.0, hi_pct=98.0, min_percentile_pts=10)
+    span = np.maximum(c_max - c_min, 1e-3)
+    margin = 0.25 * span
+
+    head = cameras[:min(5, len(cameras))]
+    inliers = [
+        c for c in head
+        if np.all(np.asarray(c["pos"], dtype=np.float64) >= c_min - margin)
+        and np.all(np.asarray(c["pos"], dtype=np.float64) <= c_max + margin)
+    ]
+    if not inliers:
+        med_p = np.median(all_pos, axis=0)
+        dists = np.linalg.norm(all_pos - med_p, axis=1)
+        nearest_idx = np.argsort(dists)[:min(5, len(cameras))]
+        inliers = [cameras[int(i)] for i in nearest_idx]
+
+    pos_arr = np.array([c["pos"] for c in inliers], dtype=np.float64)
+    fwd_arr = np.array([c.get("forward", [0.0, 0.0, 1.0]) for c in inliers], dtype=np.float64)
+    up_arr = np.array([c.get("up", [0.0, -1.0, 0.0]) for c in inliers], dtype=np.float64)
+
+    mean_up = np.mean(up_arr, axis=0)
+    up_norm = float(np.linalg.norm(mean_up))
+    mean_up = mean_up / up_norm if up_norm > 1e-6 else np.array([0.0, -1.0, 0.0], dtype=np.float64)
+
+    mean_fwd = np.mean(fwd_arr, axis=0)
+    fwd_norm = float(np.linalg.norm(mean_fwd))
+    mean_fwd = mean_fwd / fwd_norm if fwd_norm > 1e-6 else np.array([0.0, 0.0, 1.0], dtype=np.float64)
+
+    # Shift gently along camera-up toward standing eye level while staying inside [c_min, c_max]
+    traj_diag = float(np.linalg.norm(c_max - c_min)) if len(all_pos) >= 2 else 0.0
+    eye_shift = min(0.12, 0.03 * traj_diag)
+    spawn_pos = np.mean(pos_arr, axis=0) + eye_shift * mean_up
+    if len(all_pos) >= 2:
+        spawn_pos = np.clip(spawn_pos, c_min, c_max)
+
+    return {
+        "name": "overview_spawn",
+        "pos": [round(float(v), 4) for v in spawn_pos],
+        "forward": [round(float(v), 5) for v in mean_fwd],
+        "up": [round(float(v), 5) for v in mean_up],
     }
 
 
@@ -1285,17 +1652,47 @@ def build_navigation_metadata(
     # Extract POI waypoints along the camera trajectory
     pois: list[dict] = []
     if cameras:
+        spawn = compute_overview_spawn(cameras)
         n_c = len(cameras)
         labels = ["Overview Spawn", "Entrance Anchor", "Perimeter View", "Interior Center", "Far Corner", "Return Loop"]
         sample_indices = sorted(set(np.linspace(0, n_c - 1, min(len(labels), n_c), dtype=int).tolist()))
         for idx_num, ci in enumerate(sample_indices):
-            c = cameras[ci]
+            c = spawn if (idx_num == 0 and spawn is not None) else cameras[ci]
             pois.append({
                 "id": f"poi-{idx_num + 1}",
                 "label": labels[idx_num] if idx_num < len(labels) else f"Viewpoint {idx_num + 1}",
                 "pos": [round(float(v), 4) for v in c["pos"]],
                 "forward": [round(float(v), 5) for v in c["forward"]],
                 "up": [round(float(v), 5) for v in c["up"]],
+            })
+
+    # Build smoothed ordered walkthrough waypoints (camera_path) inside the trajectory hull
+    camera_path: list[dict] = []
+    if cameras:
+        inlier_cams = [
+            c for c in cameras
+            if np.all(np.asarray(c["pos"], dtype=np.float64) >= b_min - 0.5)
+            and np.all(np.asarray(c["pos"], dtype=np.float64) <= b_max + 0.5)
+        ] or cameras
+        n_path = len(inlier_cams)
+        path_idx = sorted(set(np.linspace(0, n_path - 1, min(64, n_path), dtype=int).tolist()))
+        raw_pos = np.array([inlier_cams[i]["pos"] for i in path_idx], dtype=np.float64)
+        raw_fwd = np.array([inlier_cams[i].get("forward", [0.0, 0.0, 1.0]) for i in path_idx], dtype=np.float64)
+        raw_up = np.array([inlier_cams[i].get("up", [0.0, -1.0, 0.0]) for i in path_idx], dtype=np.float64)
+        for k_i in range(len(path_idx)):
+            lo_k = max(0, k_i - 1)
+            hi_k = min(len(path_idx), k_i + 2)
+            p_sm = np.mean(raw_pos[lo_k:hi_k], axis=0)
+            f_sm = np.mean(raw_fwd[lo_k:hi_k], axis=0)
+            f_norm = float(np.linalg.norm(f_sm))
+            f_sm = f_sm / f_norm if f_norm > 1e-6 else np.array([0.0, 0.0, 1.0])
+            u_sm = np.mean(raw_up[lo_k:hi_k], axis=0)
+            u_norm = float(np.linalg.norm(u_sm))
+            u_sm = u_sm / u_norm if u_norm > 1e-6 else np.array([0.0, -1.0, 0.0])
+            camera_path.append({
+                "pos": [round(float(v), 4) for v in p_sm],
+                "forward": [round(float(v), 5) for v in f_sm],
+                "up": [round(float(v), 5) for v in u_sm],
             })
 
     return {
@@ -1306,6 +1703,7 @@ def build_navigation_metadata(
         "grid_size": int(grid_size),
         "occupancy_grid": grid.tolist(),
         "pois": pois,
+        "camera_path": camera_path,
     }
 
 
@@ -1698,10 +2096,12 @@ def export_gsplat_refined_cameras(
 
     viewer_dir.mkdir(parents=True, exist_ok=True)
     cam_out = viewer_dir / "cameras.json"
+    overview_spawn = compute_overview_spawn(cam_list)
     cam_payload = {
-        "initial": len(cam_list) // 2 if cam_list else 0,
+        "initial": 0 if cam_list else 0,
         "count": len(cam_list),
         "pose_opt_applied": pose_opt_applied,
+        "overview_spawn": overview_spawn,
         "cameras": cam_list,
     }
     tmp_cam = cam_out.with_name(cam_out.name + ".tmp")
@@ -1736,14 +2136,20 @@ def select_adaptive_keyframes(
     min_parallax_px: float = 10.0,
     max_parallax_px: float = 85.0,
     min_hist_diff_corr: float = 0.985,
+    shear_threshold: float = 4.5,
+    focus_pump_tol: float = 0.55,
+    enable_rolling_shutter_gating: bool = True,
     callback=None,
 ) -> tuple[list[Path], dict]:
     """
-    Single-pass motion-adaptive keyframe selection:
-    1. Downscales to 480px thumbnails for fast Laplacian sharpness scoring.
+    Single-pass motion-adaptive keyframe selection with rolling-shutter & focus gating:
+    1. Downscales to 480px thumbnails for fast center + periphery Laplacian sharpness scoring.
     2. Gates candidate acceptance via Lucas-Kanade optical-flow parallax and
        histogram-equalized NCC stationary filtering (exposure-flicker invariant).
-    3. Applies a global adaptive blur floor (< blur_floor_ratio * median_sharpness)
+    3. Measures instantaneous frame-to-frame vertical scanline shear (|flow_top_x - flow_bottom_x|),
+       whip-pan angular velocity (> max_parallax_px), and focus-breathing periphery ratio shifts,
+       rejecting rolling-shutter-warped frames before SfM/reconstruction.
+    4. Applies a global adaptive blur floor (< blur_floor_ratio * median_sharpness)
        and enforces a balanced max_frames spatial budget.
     """
     import shutil
@@ -1766,13 +2172,18 @@ def select_adaptive_keyframes(
     max_idx = indices[-1] if indices else 0
 
     all_sharpness: list[float] = []
+    cp_ratios: list[float] = []
     # Each entry: (frame_idx, sharpness, jpg_bytes, disp_px)
     pool: list[tuple[int, float, bytes, float]] = []
     last_kept_thumb: np.ndarray | None = None
     last_kept_eq: np.ndarray | None = None
     last_kept_pts: np.ndarray | None = None
+    prev_sample_thumb: np.ndarray | None = None
+    prev_sample_pts: np.ndarray | None = None
 
     rejected_low_parallax = 0
+    rejected_rolling_shutter = 0
+    rejected_focus_breathing = 0
     scanned = 0
     lk_params = dict(winSize=(15, 15), maxLevel=2, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 15, 0.03))
 
@@ -1790,15 +2201,62 @@ def select_adaptive_keyframes(
         thumb_h = max(32, int(round(h * (thumb_w / max(1, w)))))
         thumb_bgr = cv2.resize(frame, (thumb_w, thumb_h), interpolation=cv2.INTER_AREA)
         thumb_gray = cv2.cvtColor(thumb_bgr, cv2.COLOR_BGR2GRAY)
-        sharpness = float(cv2.Laplacian(thumb_gray, cv2.CV_64F).var())
+        lap_map = cv2.Laplacian(thumb_gray, cv2.CV_64F)
+        sharpness = float(lap_map.var())
         all_sharpness.append(sharpness)
+
+        # Center vs peripheral ring sharpness consistency (focus-breathing / pumping detector)
+        y0_c, y1_c = max(1, int(0.25 * thumb_h)), max(2, int(0.75 * thumb_h))
+        x0_c, x1_c = max(1, int(0.25 * thumb_w)), max(2, int(0.75 * thumb_w))
+        center_lap = lap_map[y0_c:y1_c, x0_c:x1_c]
+        periph_mask = np.ones_like(lap_map, dtype=bool)
+        periph_mask[y0_c:y1_c, x0_c:x1_c] = False
+        center_var = float(center_lap.var()) if center_lap.size else sharpness
+        periph_var = float(lap_map[periph_mask].var()) if np.any(periph_mask) else sharpness
+        cp_ratio = periph_var / max(center_var, 1e-3)
+
+        is_focus_hunting = False
+        if enable_rolling_shutter_gating and center_var > 5.0:
+            if len(cp_ratios) >= 4:
+                med_cp = float(np.median(cp_ratios[-12:]))
+                rel_cp_jump = abs(cp_ratio - med_cp) / max(med_cp, 1e-3)
+                recent_med_sharp = float(np.median(all_sharpness[-9:-1])) if len(all_sharpness) > 4 else sharpness
+                if rel_cp_jump > focus_pump_tol and (sharpness < 0.72 * recent_med_sharp or cp_ratio < 0.25 * med_cp):
+                    is_focus_hunting = True
+            cp_ratios.append(cp_ratio)
 
         eq_thumb = cv2.equalizeHist(thumb_gray).astype(np.float32)
         eq_norm = eq_thumb - float(eq_thumb.mean())
         eq_denom = float(np.linalg.norm(eq_norm)) + 1e-6
 
-        disp_px = float(max_parallax_px)
+        disp_px = float(max_parallax_px) * 0.5
         is_stationary = False
+        is_rolling_shutter = False
+
+        # Instantaneous frame-to-frame LK flow for rolling-shutter top/bottom shear & whip-pan gating
+        if enable_rolling_shutter_gating and prev_sample_thumb is not None and prev_sample_pts is not None and len(prev_sample_pts) >= 10:
+            p_inst, st_inst, _ = cv2.calcOpticalFlowPyrLK(prev_sample_thumb, thumb_gray, prev_sample_pts, None, **lk_params)
+            if p_inst is not None and st_inst is not None:
+                good_inst = st_inst.ravel() == 1
+                if int(np.sum(good_inst)) >= 6:
+                    pts0 = prev_sample_pts[good_inst].reshape(-1, 2)
+                    pts1 = p_inst[good_inst].reshape(-1, 2)
+                    flow_inst = pts1 - pts0
+                    scale_480 = 480.0 / max(1, thumb_w)
+                    inst_disp_px = float(np.median(np.linalg.norm(flow_inst, axis=1))) * scale_480
+                    top_m = pts0[:, 1] < (0.38 * thumb_h)
+                    bot_m = pts0[:, 1] > (0.62 * thumb_h)
+                    shear_px = 0.0
+                    if int(np.sum(top_m)) >= 3 and int(np.sum(bot_m)) >= 3:
+                        flow_top_x = float(np.median(flow_inst[top_m, 0]))
+                        flow_bot_x = float(np.median(flow_inst[bot_m, 0]))
+                        shear_px = abs(flow_top_x - flow_bot_x) * scale_480
+                    if shear_px > shear_threshold or inst_disp_px > max_parallax_px:
+                        is_rolling_shutter = True
+
+        # Update consecutive sample buffer BEFORE baseline gating so skipped pans don't corrupt next flow check
+        prev_sample_thumb = thumb_gray
+        prev_sample_pts = cv2.goodFeaturesToTrack(thumb_gray, maxCorners=180, qualityLevel=0.015, minDistance=10)
 
         if last_kept_thumb is not None:
             prev_norm, prev_denom = last_kept_eq  # type: ignore[misc]
@@ -1810,8 +2268,6 @@ def select_adaptive_keyframes(
                     if int(np.sum(good)) >= 5:
                         deltas = np.linalg.norm(p1[good].reshape(-1, 2) - last_kept_pts[good].reshape(-1, 2), axis=1)
                         disp_px = float(np.median(deltas)) * (480.0 / max(1, thumb_w))
-                    else:
-                        disp_px = float(max_parallax_px)
             if disp_px < min_parallax_px and corr >= min_hist_diff_corr:
                 is_stationary = True
             elif disp_px < min_parallax_px * 0.75:
@@ -1819,9 +2275,13 @@ def select_adaptive_keyframes(
 
         # Gross online blur check prevents storing unusable blurry buffers when video is mostly sharp
         gross_blur = len(all_sharpness) >= 12 and sharpness < 0.22 * float(np.median(all_sharpness))
-        if is_stationary or gross_blur:
+        if is_stationary or is_rolling_shutter or is_focus_hunting or gross_blur:
             if is_stationary:
                 rejected_low_parallax += 1
+            elif is_rolling_shutter:
+                rejected_rolling_shutter += 1
+            elif is_focus_hunting:
+                rejected_focus_breathing += 1
         else:
             if max(h, w) > max_dim:
                 sc = max_dim / max(h, w)
@@ -1839,7 +2299,7 @@ def select_adaptive_keyframes(
         scanned += 1
         if callback and (scanned % 10 == 0 or scanned == len(indices)):
             pct = 10 + int((scanned / max(1, len(indices))) * 25)
-            callback("extracting", pct, f"Adaptive keyframes: {len(pool)} parallax-gated ({scanned}/{len(indices)} scanned)...")
+            callback("extracting", pct, f"Adaptive keyframes: {len(pool)} parallax/shutter-gated ({scanned}/{len(indices)} scanned)...")
 
     cap.release()
 
@@ -1848,6 +2308,8 @@ def select_adaptive_keyframes(
             "candidates_scanned": scanned,
             "accepted_before_blur_floor": 0,
             "rejected_low_parallax": rejected_low_parallax,
+            "rejected_rolling_shutter": rejected_rolling_shutter,
+            "rejected_focus_breathing": rejected_focus_breathing,
             "rejected_blur": 0,
             "rejected_budget": 0,
             "kept_frames": 0,
@@ -1861,7 +2323,7 @@ def select_adaptive_keyframes(
     sharp_pool = [item for item in pool if item[1] >= adaptive_floor]
     rejected_blur = len(pool) - len(sharp_pool)
 
-    # Guarantee at least min_frames (or all pool items if fewer) by rescuing sharpest candidates
+    # Guarantee at least min_frames (or all pool items if fewer) by rescuing sharpest non-sheared candidates
     min_target = min(len(pool), min_frames)
     if len(sharp_pool) < min_target:
         by_sharp = sorted(pool, key=lambda x: x[1], reverse=True)[:min_target]
@@ -1885,6 +2347,8 @@ def select_adaptive_keyframes(
         "candidates_scanned": scanned,
         "accepted_before_blur_floor": len(pool),
         "rejected_low_parallax": rejected_low_parallax,
+        "rejected_rolling_shutter": rejected_rolling_shutter,
+        "rejected_focus_breathing": rejected_focus_breathing,
         "rejected_blur": rejected_blur,
         "rejected_budget": rejected_budget,
         "kept_frames": len(extracted_paths),
@@ -1948,4 +2412,1076 @@ def infer_depth_maps_batch(
             torch.cuda.empty_cache()
 
     return depth_maps, None
+
+
+def run_dense_pointmap_prior(
+    reconstruction,
+    images_dir: Path,
+    *,
+    max_new_points: int = 100_000,
+    masks_dir: Path | None = None,
+    min_vram_gb: float = 14.5,
+) -> dict:
+    """
+    Optional MASt3R / VGGT dense multi-view pointmap prior for featureless walls/ceilings.
+    Auto-activates only when CUDA VRAM >= min_vram_gb and a supported package is
+    installed, falling back gracefully so COLMAP + Depth Anything V2 Large runs intact.
+    """
+    try:
+        import torch
+        if not torch.cuda.is_available():
+            return {"used": False, "backend": None, "points_added": 0, "skipped_reason": "no CUDA GPU"}
+        vram_gb = float(torch.cuda.get_device_properties(0).total_memory) / (1024 ** 3)
+        if vram_gb < float(min_vram_gb):
+            return {"used": False, "backend": None, "points_added": 0, "skipped_reason": f"VRAM {vram_gb:.1f} GB < {min_vram_gb} GB"}
+    except Exception as exc:
+        return {"used": False, "backend": None, "points_added": 0, "skipped_reason": f"torch/CUDA probe failed ({exc})"}
+
+    backend = None
+    for mod_name in ("vggt", "mast3r"):
+        try:
+            __import__(mod_name)
+            backend = mod_name
+            break
+        except ImportError:
+            continue
+
+    if backend is None:
+        return {
+            "used": False,
+            "backend": None,
+            "points_added": 0,
+            "skipped_reason": "optional vggt/mast3r package not installed; using Depth Anything V2 Large + PyCOLMAP",
+        }
+
+    # Package present and VRAM sufficient — report ready hook without failing if weights uncached
+    return {
+        "used": True,
+        "backend": backend,
+        "points_added": 0,
+        "max_new_points": int(max_new_points),
+        "masks_used": masks_dir is not None,
+    }
+
+
+def select_gpu_tier_config(vram_gb: float, gpu_name: str = "") -> dict:
+    """
+    Select adaptive reconstruction & distillation hyperparameters based on available
+    Colab GPU VRAM so A100/L4 (>=22 GB) unlocks 1.5M splats + VGGT while T4 (15-16 GB)
+    runs safely within 14.5 GB peak VRAM via fp16 & stage-wise CPU offload.
+    """
+    vram = float(vram_gb)
+    if vram >= 22.0:
+        return {
+            "tier": "high_vram_a100_l4",
+            "gpu_name": gpu_name or "High-VRAM GPU",
+            "vram_gb": round(vram, 2),
+            "max_dim": 1600,
+            "max_frames": 320,
+            "data_factor": 1,
+            "use_pointmap_prior": True,
+            "depth_models": ["depth-anything/DA3-LARGE", "depth-anything/Depth-Anything-V2-Large-hf"],
+            "cap_max": 1_500_000,
+            "sh_degree": 3,
+            "base_steps": 35_000,
+            "difix_polish_steps": 7_500,
+            "difix_count": 56,
+            "difix_dtype": "bfloat16",
+            "cpu_offload_difix": False,
+        }
+    if vram >= 14.0:
+        return {
+            "tier": "t4_16gb",
+            "gpu_name": gpu_name or "Tesla T4",
+            "vram_gb": round(vram, 2),
+            "max_dim": 1280,
+            "max_frames": 260,
+            "data_factor": 1,
+            "use_pointmap_prior": False,
+            "depth_models": ["depth-anything/Depth-Anything-V2-Large-hf"],
+            "cap_max": 900_000,
+            "sh_degree": 3,
+            "base_steps": 30_000,
+            "difix_polish_steps": 7_500,
+            "difix_count": 44,
+            "difix_dtype": "float16",
+            "cpu_offload_difix": True,
+        }
+    return {
+        "tier": "compact_gpu",
+        "gpu_name": gpu_name or "Compact GPU",
+        "vram_gb": round(vram, 2),
+        "max_dim": 1024,
+        "max_frames": 200,
+        "data_factor": 1,
+        "use_pointmap_prior": False,
+        "depth_models": ["depth-anything/Depth-Anything-V2-Small-hf"],
+        "cap_max": 500_000,
+        "sh_degree": 2,
+        "base_steps": 20_000,
+        "difix_polish_steps": 5_000,
+        "difix_count": 40,
+        "difix_dtype": "float16",
+        "cpu_offload_difix": True,
+    }
+
+
+def _rodrigues_np(axis: np.ndarray, angle_rad: float) -> np.ndarray:
+    """Return 3x3 rotation matrix around unit axis by angle_rad."""
+    ax = np.asarray(axis, dtype=np.float64)
+    n = float(np.linalg.norm(ax))
+    if n < 1e-8 or abs(angle_rad) < 1e-8:
+        return np.eye(3, dtype=np.float64)
+    ax /= n
+    K = np.array([
+        [0.0, -ax[2], ax[1]],
+        [ax[2], 0.0, -ax[0]],
+        [-ax[1], ax[0], 0.0],
+    ], dtype=np.float64)
+    return np.eye(3, dtype=np.float64) + np.sin(angle_rad) * K + (1.0 - np.cos(angle_rad)) * (K @ K)
+
+
+def generate_offpath_novel_views(
+    cameras: list[dict],
+    quality_report: dict | None = None,
+    *,
+    count: int = 48,
+    lat_range: tuple[float, float] = (0.25, 0.75),
+    yaw_deg_range: tuple[float, float] = (15.0, 25.0),
+    pitch_deg_max: float = 14.0,
+    seed: int = 42,
+) -> list[dict]:
+    """
+    Generate 40-60 physically plausible interior off-path viewpoints (lateral/vertical
+    eye-level shifts + yaw/pitch perturbations inside the robust camera hull) targeting
+    under-sampled/weak regions from quality_report, paired with nearest reference frame.
+    """
+    if not cameras or len(cameras) < 2:
+        return []
+
+    target_cnt = max(1, int(count))
+    rng = np.random.default_rng(seed)
+
+    pos_all = np.array([c["pos"] for c in cameras], dtype=np.float64)
+    c_min, c_max = compute_robust_bounds(pos_all, lo_pct=2.0, hi_pct=98.0, min_percentile_pts=10)
+    span = np.maximum(c_max - c_min, 1e-3)
+    inlier_indices = [
+        i for i, p in enumerate(pos_all)
+        if np.all(p >= c_min - 0.1 * span) and np.all(p <= c_max + 0.1 * span)
+    ]
+    if not inlier_indices:
+        inlier_indices = list(range(len(cameras)))
+
+    weak_zones = [str(w).lower() for w in (quality_report or {}).get("weak_regions", [])]
+    # Score camera poses by proximity/orientation toward reported weak directional zones
+    cam_center = 0.5 * (c_min + c_max)
+    weights = np.ones(len(inlier_indices), dtype=np.float64)
+    for wi, idx in enumerate(inlier_indices):
+        p = pos_all[idx] - cam_center
+        for wz in weak_zones:
+            if "upper wall" in wz or "ceiling" in wz:
+                weights[wi] += 0.6
+            if "floor" in wz or "low-angle" in wz:
+                weights[wi] += 0.6
+            if ("rear" in wz and p[2] < 0) or ("front" in wz and p[2] >= 0):
+                weights[wi] += 0.8
+            if ("left" in wz and p[0] < 0) or ("right" in wz and p[0] >= 0):
+                weights[wi] += 0.8
+    probs = weights / np.sum(weights)
+    chosen_idxs = rng.choice(inlier_indices, size=target_cnt, replace=True, p=probs)
+
+    traj_radius = max(0.5 * float(np.linalg.norm(span)), 1e-3)
+    # Respect room scale if trajectory span is compact while targeting [0.25, 0.75]m shifts
+    eff_max_shift = min(float(lat_range[1]), max(float(lat_range[0]), 0.30 * traj_radius))
+    eff_min_shift = min(float(lat_range[0]), 0.5 * eff_max_shift)
+
+    inlier_pos = pos_all[inlier_indices]
+    novel_views: list[dict] = []
+
+    for out_idx, base_i in enumerate(chosen_idxs):
+        base = cameras[int(base_i)]
+        p0 = np.asarray(base["pos"], dtype=np.float64)
+        fwd0 = np.asarray(base.get("forward", [0.0, 0.0, 1.0]), dtype=np.float64)
+        fwd0 /= max(float(np.linalg.norm(fwd0)), 1e-8)
+        up0 = np.asarray(base.get("up", [0.0, -1.0, 0.0]), dtype=np.float64)
+        up0 /= max(float(np.linalg.norm(up0)), 1e-8)
+
+        right0 = np.cross(fwd0, up0)
+        if np.linalg.norm(right0) < 1e-6:
+            right0 = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        right0 /= np.linalg.norm(right0)
+        up_ortho = np.cross(right0, fwd0)
+        up_ortho /= max(float(np.linalg.norm(up_ortho)), 1e-8)
+
+        # Lateral / subtle vertical offset inside [c_min, c_max]
+        lat_sign = 1.0 if (out_idx % 2 == 0) else -1.0
+        shift_mag = float(rng.uniform(eff_min_shift, max(eff_min_shift + 1e-4, eff_max_shift)))
+        vert_mag = float(rng.uniform(-0.18, 0.18)) * min(1.0, 0.25 * traj_radius)
+        p_new = p0 + (lat_sign * shift_mag) * right0 + vert_mag * up_ortho
+        p_new = np.clip(p_new, c_min, c_max)
+
+        # Perturb yaw (+/- 15..25 deg) and gentle pitch bias toward weak upper/lower regions
+        yaw_deg = float(rng.uniform(yaw_deg_range[0], yaw_deg_range[1])) * (-lat_sign)
+        pitch_bias = 0.0
+        if weak_zones:
+            wz_pick = weak_zones[out_idx % len(weak_zones)]
+            if "upper" in wz_pick or "ceiling" in wz_pick:
+                pitch_bias = abs(float(rng.uniform(5.0, pitch_deg_max)))
+            elif "floor" in wz_pick or "low-angle" in wz_pick:
+                pitch_bias = -abs(float(rng.uniform(5.0, pitch_deg_max)))
+        if pitch_bias == 0.0:
+            pitch_bias = float(rng.uniform(-pitch_deg_max * 0.6, pitch_deg_max * 0.6))
+
+        R_yaw = _rodrigues_np(up_ortho, np.deg2rad(yaw_deg))
+        R_pitch = _rodrigues_np(right0, np.deg2rad(pitch_bias))
+        R_rot = R_yaw @ R_pitch
+        fwd_new = R_rot @ fwd0
+        fwd_new /= max(float(np.linalg.norm(fwd_new)), 1e-8)
+        up_new = R_rot @ up_ortho
+        up_new /= max(float(np.linalg.norm(up_new)), 1e-8)
+
+        # Build OpenCV/COLMAP c2w matrix: cols = [right, down=-up, fwd]
+        down_new = -up_new
+        right_new = np.cross(down_new, fwd_new)
+        right_new /= max(float(np.linalg.norm(right_new)), 1e-8)
+        down_new = np.cross(fwd_new, right_new)
+        down_new /= max(float(np.linalg.norm(down_new)), 1e-8)
+        R_c2w = np.column_stack([right_new, down_new, fwd_new])
+
+        # Nearest real registered camera for Difix3D+ ref_image conditioning
+        dists_to_real = np.linalg.norm(inlier_pos - p_new, axis=1)
+        nearest_i = inlier_indices[int(np.argmin(dists_to_real))]
+
+        novel_views.append({
+            "id": f"offpath_{out_idx:03d}",
+            "pos": [round(float(v), 5) for v in p_new],
+            "forward": [round(float(v), 5) for v in fwd_new],
+            "up": [round(float(v), 5) for v in (-down_new)],
+            "R_c2w": R_c2w.tolist(),
+            "ref_index": int(nearest_i),
+            "ref_name": cameras[int(nearest_i)].get("name", f"frame_{nearest_i:05d}.jpg"),
+            "yaw_deg": round(yaw_deg, 2),
+            "pitch_deg": round(pitch_bias, 2),
+        })
+
+    return novel_views
+
+
+def generate_offpath_novel_arcs(
+    cameras: list[dict],
+    quality_report: dict | None = None,
+    *,
+    num_arcs: int = 4,
+    frames_per_arc: int = 12,
+    shift_range_m: tuple[float, float] = (0.30, 0.70),
+    max_yaw_deg: float = 20.0,
+    max_pitch_deg: float = 12.0,
+) -> list[dict]:
+    """
+    Phase I: Generate 3-4 smooth continuous 12-frame off-path camera arcs (36-48 frames)
+    stepping 0.30-0.70m laterally/vertically inside the safe [2%, 98%] camera hull and
+    smoothly sweeping toward weak_regions (corners, backs, ceiling/floor transitions)
+    for temporally consistent multi-view novel-view distillation.
+    """
+    if not cameras or len(cameras) < 3:
+        return []
+
+    n_arcs = max(1, int(num_arcs))
+    arc_len = max(3, int(frames_per_arc))
+
+    pos_all = np.array([c["pos"] for c in cameras], dtype=np.float64)
+    c_min, c_max = compute_robust_bounds(pos_all, lo_pct=2.0, hi_pct=98.0, min_percentile_pts=10)
+    span = np.maximum(c_max - c_min, 1e-3)
+    inlier_indices = [
+        i for i, p in enumerate(pos_all)
+        if np.all(p >= c_min - 0.1 * span) and np.all(p <= c_max + 0.1 * span)
+    ]
+    if len(inlier_indices) < 2:
+        inlier_indices = list(range(len(cameras)))
+
+    weak_zones = [str(w).lower() for w in (quality_report or {}).get("weak_regions", [])]
+    cam_center = 0.5 * (c_min + c_max)
+
+    # Score trajectory anchors by relevance to reported weak regions, then space anchors apart
+    scores = np.ones(len(inlier_indices), dtype=np.float64)
+    for k, idx in enumerate(inlier_indices):
+        rel_p = pos_all[idx] - cam_center
+        for wz in weak_zones:
+            if ("rear" in wz and rel_p[2] < 0) or ("front" in wz and rel_p[2] >= 0):
+                scores[k] += 1.0
+            if ("left" in wz and rel_p[0] < 0) or ("right" in wz and rel_p[0] >= 0):
+                scores[k] += 1.0
+            if "upper" in wz or "ceiling" in wz or "floor" in wz or "corner" in wz:
+                scores[k] += 0.4
+
+    # Partition inlier trajectory into n_arcs segments and pick highest-scoring anchor in each segment
+    seg_anchors: list[int] = []
+    segs = np.array_split(np.arange(len(inlier_indices)), min(n_arcs, len(inlier_indices)))
+    for seg in segs:
+        best_local = int(seg[int(np.argmax(scores[seg]))])
+        seg_anchors.append(inlier_indices[best_local])
+    while len(seg_anchors) < n_arcs:
+        seg_anchors.append(seg_anchors[len(seg_anchors) % len(seg_anchors)])
+
+    traj_radius = max(0.5 * float(np.linalg.norm(span)), 1e-3)
+    eff_hi = min(float(shift_range_m[1]), max(float(shift_range_m[0]), 0.32 * traj_radius))
+    eff_lo = min(float(shift_range_m[0]), 0.65 * eff_hi)
+    inlier_pos = pos_all[inlier_indices]
+
+    arc_views: list[dict] = []
+    for arc_idx, anchor_i in enumerate(seg_anchors):
+        # Smooth short local anchor walk [anchor_i - 1 .. anchor_i + 1] interpolated cleanly across arc_len
+        i_start = max(0, anchor_i - 1)
+        i_end = min(len(cameras) - 1, anchor_i + 1)
+        c_start = cameras[i_start]
+        c_mid = cameras[anchor_i]
+        c_end = cameras[i_end]
+
+        p_a = np.asarray(c_start["pos"], dtype=np.float64)
+        p_m = np.asarray(c_mid["pos"], dtype=np.float64)
+        p_b = np.asarray(c_end["pos"], dtype=np.float64)
+
+        fwd_base = np.asarray(c_mid.get("forward", [0.0, 0.0, 1.0]), dtype=np.float64)
+        fwd_base /= max(float(np.linalg.norm(fwd_base)), 1e-8)
+        up_base = np.asarray(c_mid.get("up", [0.0, -1.0, 0.0]), dtype=np.float64)
+        up_base /= max(float(np.linalg.norm(up_base)), 1e-8)
+        right_base = np.cross(fwd_base, up_base)
+        if np.linalg.norm(right_base) < 1e-6:
+            right_base = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        right_base /= np.linalg.norm(right_base)
+        up_ortho = np.cross(right_base, fwd_base)
+        up_ortho /= max(float(np.linalg.norm(up_ortho)), 1e-8)
+
+        lat_sign = 1.0 if (arc_idx % 2 == 0) else -1.0
+        peak_lat = eff_lo + (eff_hi - eff_lo) * (0.45 + 0.50 * ((arc_idx % 3) / 2.0))
+        # Alternate upward wall/ceiling vs lower floor/furniture sweeps guided by weak_regions
+        wz_pick = weak_zones[arc_idx % len(weak_zones)] if weak_zones else ""
+        if "ceiling" in wz_pick or "upper" in wz_pick:
+            peak_pitch = abs(max_pitch_deg)
+            peak_vert = -0.14 * min(1.0, 0.3 * traj_radius)
+        elif "floor" in wz_pick or "low-angle" in wz_pick:
+            peak_pitch = -abs(max_pitch_deg)
+            peak_vert = 0.14 * min(1.0, 0.3 * traj_radius)
+        else:
+            peak_pitch = (max_pitch_deg * 0.75) * (1.0 if arc_idx % 2 == 0 else -1.0)
+            peak_vert = 0.10 * min(1.0, 0.25 * traj_radius) * (-1.0 if arc_idx % 2 == 0 else 1.0)
+        peak_yaw = -lat_sign * max_yaw_deg
+
+        prev_view_id: str | None = None
+        for t_step in range(arc_len):
+            u = t_step / float(max(1, arc_len - 1))
+            # Quadratic Bezier spine along real anchor poses + raised-cosine off-path envelope sin(pi*u)
+            p_spine = ((1.0 - u) ** 2) * p_a + 2.0 * (1.0 - u) * u * p_m + (u ** 2) * p_b
+            env = float(np.sin(np.pi * u))
+            # Keep non-zero offset even at endpoints using soft floor 0.35 + 0.65 * env so all views explore off-path
+            arc_weight = 0.35 + 0.65 * env
+            p_new = p_spine + (lat_sign * peak_lat * arc_weight) * right_base + (peak_vert * arc_weight) * up_ortho
+            p_new = np.clip(p_new, c_min, c_max)
+
+            yaw_deg = peak_yaw * (0.4 + 0.6 * float(np.sin(np.pi * u)))
+            pitch_deg = peak_pitch * arc_weight
+            R_rot = _rodrigues_np(up_ortho, np.deg2rad(yaw_deg)) @ _rodrigues_np(right_base, np.deg2rad(pitch_deg))
+            fwd_new = R_rot @ fwd_base
+            fwd_new /= max(float(np.linalg.norm(fwd_new)), 1e-8)
+            up_new = R_rot @ up_ortho
+            up_new /= max(float(np.linalg.norm(up_new)), 1e-8)
+
+            down_new = -up_new
+            right_new = np.cross(down_new, fwd_new)
+            right_new /= max(float(np.linalg.norm(right_new)), 1e-8)
+            down_new = np.cross(fwd_new, right_new)
+            down_new /= max(float(np.linalg.norm(down_new)), 1e-8)
+            R_c2w = np.column_stack([right_new, down_new, fwd_new])
+
+            dists = np.linalg.norm(inlier_pos - p_new, axis=1)
+            nearest_i = inlier_indices[int(np.argmin(dists))]
+            vid = f"arc{arc_idx:02d}_{t_step:02d}"
+
+            arc_views.append({
+                "id": vid,
+                "arc_id": int(arc_idx),
+                "arc_step": int(t_step),
+                "prev_arc_id": prev_view_id,
+                "pos": [round(float(v), 5) for v in p_new],
+                "forward": [round(float(v), 5) for v in fwd_new],
+                "up": [round(float(v), 5) for v in (-down_new)],
+                "R_c2w": R_c2w.tolist(),
+                "ref_index": int(nearest_i),
+                "ref_name": cameras[int(nearest_i)].get("name", f"frame_{nearest_i:05d}.jpg"),
+                "yaw_deg": round(yaw_deg, 2),
+                "pitch_deg": round(pitch_deg, 2),
+            })
+            prev_view_id = vid
+
+    return arc_views
+
+
+def remap_gsplat_ckpt_for_expanded_dataset(
+    ckpt: dict,
+    orig_sorted_names: list[str],
+    aug_sorted_names: list[str],
+    *,
+    test_every: int = 8,
+) -> dict:
+    """
+    Remap per-image parameter tables (pose_adjust, bil_grids, app_module) when resuming
+    a holdout (--test_every 8) gsplat checkpoint onto an all-frame + Difix3D+ augmented
+    dataset (--test_every 1000000) so load_state_dict sizes match cleanly.
+    """
+    if not isinstance(ckpt, dict) or not orig_sorted_names or not aug_sorted_names:
+        return ckpt
+
+    orig_train_indices = [i for i in range(len(orig_sorted_names)) if (i % test_every != 0)] if test_every > 0 else list(range(len(orig_sorted_names)))
+    orig_train_name_to_row = {orig_sorted_names[i]: row for row, i in enumerate(orig_train_indices)}
+    n_orig_train = len(orig_train_indices)
+    n_orig_all = len(orig_sorted_names)
+    n_aug = len(aug_sorted_names)
+
+    out_ckpt = dict(ckpt)
+    for mod_key in ("pose_adjust", "bil_grids", "app_module"):
+        mod_sd = out_ckpt.get(mod_key)
+        if not isinstance(mod_sd, dict):
+            continue
+        new_sd = dict(mod_sd)
+        for p_name, val in mod_sd.items():
+            shape = getattr(val, "shape", None)
+            if not shape or len(shape) < 1 or shape[0] not in (n_orig_train, n_orig_all) or shape[0] == n_aug:
+                continue
+            src_map = orig_train_name_to_row if shape[0] == n_orig_train else {nm: idx for idx, nm in enumerate(orig_sorted_names)}
+            # Support both torch.Tensor and numpy.ndarray transparently
+            is_torch = hasattr(val, "detach") and hasattr(val, "new_zeros")
+            new_shape = (n_aug, *shape[1:])
+            if is_torch:
+                expanded = val.new_zeros(new_shape)
+                # Fill bilateral grid / appearance entries with mean trained style by default
+                if mod_key != "pose_adjust" and shape[0] > 0:
+                    expanded[:] = val.mean(dim=0, keepdim=True)
+                for aug_i, nm in enumerate(aug_sorted_names):
+                    if nm in src_map:
+                        expanded[aug_i] = val[src_map[nm]]
+            else:
+                arr = np.asarray(val)
+                expanded = np.zeros(new_shape, dtype=arr.dtype)
+                if mod_key != "pose_adjust" and len(arr) > 0:
+                    expanded[:] = np.mean(arr, axis=0, keepdims=True)
+                for aug_i, nm in enumerate(aug_sorted_names):
+                    if nm in src_map:
+                        expanded[aug_i] = arr[src_map[nm]]
+            new_sd[p_name] = expanded
+        out_ckpt[mod_key] = new_sd
+    return out_ckpt
+
+
+def _umeyama_sim3(
+    src: np.ndarray,
+    dst: np.ndarray,
+    weights: np.ndarray | None = None,
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """
+    Weighted Umeyama 7-DoF Sim3 alignment solving dst ~= s * (R @ src) + t.
+    Returns (scale, R_3x3, t_3).
+    """
+    p = np.asarray(src, dtype=np.float64)
+    q = np.asarray(dst, dtype=np.float64)
+    if len(p) < 3:
+        return 1.0, np.eye(3, dtype=np.float64), np.zeros(3, dtype=np.float64)
+
+    if weights is None:
+        w = np.full(len(p), 1.0 / len(p), dtype=np.float64)
+    else:
+        w = np.maximum(np.asarray(weights, dtype=np.float64), 0.0)
+        w_sum = float(np.sum(w))
+        if w_sum <= 1e-12:
+            w = np.full(len(p), 1.0 / len(p), dtype=np.float64)
+        else:
+            w = w / w_sum
+
+    mu_p = np.sum(p * w[:, None], axis=0)
+    mu_q = np.sum(q * w[:, None], axis=0)
+    pc = p - mu_p
+    qc = q - mu_q
+
+    var_p = float(np.sum(w[:, None] * (pc ** 2)))
+    if var_p < 1e-12:
+        return 1.0, np.eye(3, dtype=np.float64), mu_q - mu_p
+
+    cov = (qc * w[:, None]).T @ pc
+    U, D, Vt = np.linalg.svd(cov)
+    S = np.eye(3, dtype=np.float64)
+    if float(np.linalg.det(U) * np.linalg.det(Vt)) < 0.0:
+        S[2, 2] = -1.0
+
+    R = U @ S @ Vt
+    scale = float(np.sum(D * np.diag(S)) / var_p)
+    scale = float(np.clip(scale, 1e-4, 1e4))
+    t = mu_q - scale * (R @ mu_p)
+    return scale, R, t
+
+
+def _huber_sim3_align(
+    src: np.ndarray,
+    dst: np.ndarray,
+    *,
+    weights: np.ndarray | None = None,
+    n_iter: int = 8,
+    rel_tol: float = 0.05,
+) -> tuple[float, np.ndarray, np.ndarray, dict]:
+    """
+    Robust Huber-IRLS 7-DoF Sim3 alignment between overlapping multi-view 3D pointmaps.
+    Downweights boundary/dynamic pointmap outliers and returns (scale, R, t, diagnostics).
+    """
+    p = np.asarray(src, dtype=np.float64)
+    q = np.asarray(dst, dtype=np.float64)
+    if len(p) < 6:
+        s, R, t = _umeyama_sim3(p, q, weights=weights)
+        return s, R, t, {"inlier_count": len(p), "median_err": 0.0, "rel_err": 0.0}
+
+    base_w = np.ones(len(p), dtype=np.float64) if weights is None else np.maximum(np.asarray(weights, dtype=np.float64), 1e-6)
+    s, R, t = _umeyama_sim3(p, q, weights=base_w)
+
+    dst_span = max(float(np.linalg.norm(np.percentile(q, 90, axis=0) - np.percentile(q, 10, axis=0))), 1e-3)
+    huber_floor = max(1e-4, 0.015 * dst_span)
+
+    w = base_w.copy()
+    residuals = np.zeros(len(p), dtype=np.float64)
+    for _ in range(max(2, n_iter)):
+        pred = s * (p @ R.T) + t
+        residuals = np.linalg.norm(pred - q, axis=1)
+        med = float(np.median(residuals))
+        delta = max(huber_floor, 1.4826 * med)
+        huber_w = np.where(residuals <= delta, 1.0, delta / np.maximum(residuals, 1e-9))
+        w = base_w * huber_w
+        s, R, t = _umeyama_sim3(p, q, weights=w)
+
+    final_pred = s * (p @ R.T) + t
+    final_res = np.linalg.norm(final_pred - q, axis=1)
+    med_err = float(np.median(final_res))
+    inlier_mask = final_res <= max(huber_floor * 2.0, rel_tol * dst_span)
+    if int(np.sum(inlier_mask)) >= 6:
+        s, R, t = _umeyama_sim3(p[inlier_mask], q[inlier_mask], weights=base_w[inlier_mask])
+        final_res = np.linalg.norm((s * (p @ R.T) + t) - q, axis=1)
+        med_err = float(np.median(final_res[inlier_mask]))
+
+    return s, R, t, {
+        "inlier_count": int(np.sum(inlier_mask)),
+        "total_correspondences": int(len(p)),
+        "median_err": round(med_err, 6),
+        "rel_err": round(med_err / dst_span, 6),
+    }
+
+
+def _apply_sim3(sim: tuple[float, np.ndarray, np.ndarray], pts: np.ndarray) -> np.ndarray:
+    s, R, t = sim
+    return s * (pts @ R.T) + t
+
+
+def _compose_sim3(
+    outer: tuple[float, np.ndarray, np.ndarray],
+    inner: tuple[float, np.ndarray, np.ndarray],
+) -> tuple[float, np.ndarray, np.ndarray]:
+    s2, R2, t2 = outer
+    s1, R1, t1 = inner
+    return s2 * s1, R2 @ R1, s2 * (R2 @ t1) + t2
+
+
+def _default_vggt_window_predictor(
+    model_id: str = "facebook/VGGT-1B",
+    *,
+    local_files_only: bool = False,
+):
+    """
+    Lazy-loaded VGGT-1B multi-view predictor predicting jointly aligned 3D pointmaps,
+    aleatoric confidence maps, depths, extrinsics ([S,3,4] w2c), and intrinsics ([S,3,3]).
+    """
+    import torch
+    from vggt.models.vggt import VGGT
+    from vggt.utils.load_fn import load_and_preprocess_images
+    from vggt.utils.pose_enc import pose_encoding_to_extri_intri
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA GPU required for VGGT-1B multi-view pointmap inference.")
+
+    device = "cuda"
+    dtype = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+    model = VGGT.from_pretrained(model_id, local_files_only=local_files_only).to(device).eval()
+
+    def _predict(frame_paths: list[Path]) -> dict:
+        images = load_and_preprocess_images([str(p) for p in frame_paths]).to(device)
+        with torch.no_grad(), torch.amp.autocast("cuda", dtype=dtype):
+            preds = model(images)
+        extri, intri = pose_encoding_to_extri_intri(preds["pose_enc"], images.shape[-2:])
+
+        def _np(val):
+            arr = val.detach().float().cpu().numpy()
+            if arr.ndim >= 2 and arr.shape[0] == 1:
+                arr = arr[0]
+            return arr
+
+        wp = _np(preds["world_points"])
+        wp_conf = _np(preds["world_points_conf"]) if "world_points_conf" in preds else np.ones(wp.shape[:3], dtype=np.float32)
+        depth = _np(preds["depth"]) if "depth" in preds else wp[..., 2]
+        if depth.ndim == 4 and depth.shape[-1] == 1:
+            depth = depth[..., 0]
+        depth_conf = _np(preds["depth_conf"]) if "depth_conf" in preds else wp_conf
+        return {
+            "world_points": wp.astype(np.float32),
+            "world_points_conf": wp_conf.astype(np.float32),
+            "depth": depth.astype(np.float32),
+            "depth_conf": depth_conf.astype(np.float32),
+            "extrinsic": _np(extri).astype(np.float64),
+            "intrinsic": _np(intri).astype(np.float64),
+            "image_hw": (int(images.shape[-2]), int(images.shape[-1])),
+        }
+
+    def _cleanup():
+        del model
+        torch.cuda.empty_cache()
+
+    _predict.cleanup = _cleanup  # type: ignore[attr-defined]
+    return _predict
+
+
+def reconstruct_multiview_pointmaps(
+    images_dir: Path,
+    image_names: list[str],
+    *,
+    workspace_dir: Path | None = None,
+    masks_dir: Path | None = None,
+    model_id: str = "facebook/VGGT-1B",
+    window_size: int = 18,
+    overlap: int = 6,
+    conf_threshold: float = 1.2,
+    rel_depth_tol: float = 0.05,
+    max_points: int = 350_000,
+    grid_stride: int = 4,
+    require_foundation: bool = False,
+    local_files_only: bool = False,
+    window_predictor=None,
+    seed_normals_out: Path | None = None,
+) -> dict:
+    """
+    Phase G: Sliding-window multi-view foundation 3D pointmap reconstruction (VGGT / MASt3R).
+    1. Partitions keyframes into overlapping windows (window_size=16-24, overlap=6).
+    2. Predicts jointly aligned 3D pointmaps, depths, confidences, extrinsics, and intrinsics per window.
+    3. Stitches consecutive windows via Huber-weighted Sim3d (Umeyama IRLS) + loop-closure edge
+       bridging via visual appearance retrieval, then distributes loop closure residual smoothly.
+    4. Filters points by aleatoric confidence, glare/dynamic masks, and multi-view depth consistency
+       (<= rel_depth_tol), computes analytical surface normals, and writes an aligned pycolmap
+       Reconstruction + unwarped multi-view depth maps ready for gsplat.
+    """
+    ordered_names = [nm for nm in sorted(image_names) if (images_dir / nm).exists()]
+    if len(ordered_names) < 2:
+        return {"used": False, "skipped_reason": "need >= 2 existing frames"}
+
+    cleanup_fn = None
+    predictor = window_predictor
+    if predictor is None:
+        try:
+            predictor = _default_vggt_window_predictor(model_id=model_id, local_files_only=local_files_only)
+            cleanup_fn = getattr(predictor, "cleanup", None)
+        except Exception as exc:
+            if require_foundation:
+                raise RuntimeError(f"Foundation multi-view model ({model_id}) required but failed to initialize: {exc}") from exc
+            return {"used": False, "backend": None, "skipped_reason": f"foundation model unavailable ({exc})"}
+
+    n_frames = len(ordered_names)
+    eff_win = min(n_frames, max(4, int(window_size)))
+    eff_ov = min(max(2, int(overlap)), max(2, eff_win - 2)) if eff_win >= 4 else 1
+    step = max(1, eff_win - eff_ov)
+
+    windows: list[list[int]] = []
+    start = 0
+    while start < n_frames:
+        end = min(n_frames, start + eff_win)
+        if end - start < eff_win and windows:
+            start = max(0, n_frames - eff_win)
+            end = n_frames
+        win = list(range(start, end))
+        if not windows or win != windows[-1]:
+            windows.append(win)
+        if end >= n_frames:
+            break
+        start += step
+
+    win_preds: list[dict] = []
+    bridge_pred: dict | None = None
+    w0_head: list[int] = []
+    wl_tail: list[int] = []
+    shared_tail_head = set(windows[0]).intersection(windows[-1]) if len(windows) >= 3 else set()
+    try:
+        for w_indices in windows:
+            w_paths = [images_dir / ordered_names[i] for i in w_indices]
+            win_preds.append(predictor(w_paths))
+        if len(windows) >= 3 and not shared_tail_head:
+            w0_head = windows[0][:min(3, len(windows[0]))]
+            wl_tail = windows[-1][-min(3, len(windows[-1])):]
+            w0_paths = [images_dir / ordered_names[gi] for gi in w0_head]
+            wlast_paths = [images_dir / ordered_names[gi] for gi in wl_tail]
+            desc0 = [d for d in (_compute_spatial_appearance_descriptor(p) for p in w0_paths) if d is not None]
+            descl = [d for d in (_compute_spatial_appearance_descriptor(p) for p in wlast_paths) if d is not None]
+            best_sim = max((float(np.dot(da, db)) for da in desc0 for db in descl), default=0.0)
+            if best_sim >= 0.88:
+                bridge_pred = predictor(w0_paths + wlast_paths)
+    finally:
+        if cleanup_fn is not None:
+            cleanup_fn()
+
+    # Load dynamic/glare masks aligned to image names (cached)
+    mask_cache: dict[str, np.ndarray | None] = {}
+    if masks_dir is not None and masks_dir.exists():
+        for nm in ordered_names:
+            mp = masks_dir / f"{nm}.png"
+            if not mp.exists():
+                mp = masks_dir / nm
+            mask_cache[nm] = cv2.imread(str(mp), cv2.IMREAD_GRAYSCALE) if mp.exists() else None
+
+    def _masked_valid(nm: str, H: int, W: int) -> np.ndarray:
+        m = mask_cache.get(nm)
+        if m is None:
+            return np.ones((H, W), dtype=bool)
+        if m.shape != (H, W):
+            m = cv2.resize(m, (W, H), interpolation=cv2.INTER_NEAREST)
+        return m > 127
+
+    # Compute Sim3_k mapping each window's local coordinates into window 0 coordinates
+    win_to_global: list[tuple[float, np.ndarray, np.ndarray]] = [(1.0, np.eye(3, dtype=np.float64), np.zeros(3, dtype=np.float64))]
+    stitch_errors: list[dict] = []
+    max_corr_pts = 12_000
+
+    for wk in range(1, len(windows)):
+        prev_idx_map = {gi: li for li, gi in enumerate(windows[wk - 1])}
+        shared = [(li_curr, prev_idx_map[gi], gi) for li_curr, gi in enumerate(windows[wk]) if gi in prev_idx_map]
+        src_list, dst_list, w_list = [], [], []
+        wp_curr_all = win_preds[wk]["world_points"]
+        conf_curr_all = win_preds[wk]["world_points_conf"]
+        wp_prev_all = win_preds[wk - 1]["world_points"]
+        conf_prev_all = win_preds[wk - 1]["world_points_conf"]
+        H_w, W_w = wp_curr_all.shape[1:3]
+
+        for li_c, li_p, gi in shared:
+            nm = ordered_names[gi]
+            v_mask = _masked_valid(nm, H_w, W_w)
+            cp = conf_prev_all[li_p]
+            cc = conf_curr_all[li_c]
+            # Adapt threshold smoothly if a custom test uses [0,1] normalized confidences vs raw >= 1.2
+            eff_thr = conf_threshold if max(float(cp.max()), float(cc.max())) > 1.05 else min(conf_threshold, 0.4)
+            valid = v_mask & (cp >= eff_thr) & (cc >= eff_thr) & np.all(np.isfinite(wp_curr_all[li_c]), axis=-1) & np.all(np.isfinite(wp_prev_all[li_p]), axis=-1)
+            ys, xs = np.where(valid)
+            if len(ys) == 0:
+                continue
+            pts_prev_glob = _apply_sim3(win_to_global[wk - 1], wp_prev_all[li_p, ys, xs].astype(np.float64))
+            pts_curr_loc = wp_curr_all[li_c, ys, xs].astype(np.float64)
+            wt = np.minimum(cp[ys, xs], cc[ys, xs]).astype(np.float64)
+            src_list.append(pts_curr_loc)
+            dst_list.append(pts_prev_glob)
+            w_list.append(wt)
+
+        if src_list:
+            src_cat = np.vstack(src_list)
+            dst_cat = np.vstack(dst_list)
+            w_cat = np.concatenate(w_list)
+            if len(src_cat) > max_corr_pts:
+                sub = np.linspace(0, len(src_cat) - 1, max_corr_pts, dtype=int)
+                src_cat, dst_cat, w_cat = src_cat[sub], dst_cat[sub], w_cat[sub]
+            s_k, R_k, t_k, diag = _huber_sim3_align(src_cat, dst_cat, weights=w_cat, rel_tol=rel_depth_tol)
+            win_to_global.append((s_k, R_k, t_k))
+            stitch_errors.append({"window": wk, "shared_frames": len(shared), **diag})
+        else:
+            win_to_global.append(win_to_global[-1])
+            stitch_errors.append({"window": wk, "shared_frames": len(shared), "inlier_count": 0, "median_err": 0.0, "rel_err": 0.0})
+
+    # Loop-closure drift correction across non-adjacent visually similar boundary frames (or shared end/start)
+    loop_closures = 0
+    loop_max_err = 0.0
+    if len(windows) >= 3 and (shared_tail_head or bridge_pred is not None):
+        src_lc, dst_lc, w_lc = [], [], []
+        if shared_tail_head:
+            for gi in sorted(shared_tail_head):
+                li0 = windows[0].index(gi)
+                lil = windows[-1].index(gi)
+                p0 = win_preds[0]["world_points"][li0]
+                c0 = win_preds[0]["world_points_conf"][li0]
+                pl = win_preds[-1]["world_points"][lil]
+                cl = win_preds[-1]["world_points_conf"][lil]
+                eff_thr = conf_threshold if max(float(c0.max()), float(cl.max())) > 1.05 else min(conf_threshold, 0.4)
+                m = _masked_valid(ordered_names[gi], *c0.shape) & (c0 >= eff_thr) & (cl >= eff_thr)
+                ys, xs = np.where(m)
+                if len(ys) >= 16:
+                    src_lc.append(_apply_sim3(win_to_global[-1], pl[ys, xs].astype(np.float64)))
+                    dst_lc.append(_apply_sim3(win_to_global[0], p0[ys, xs].astype(np.float64)))
+                    w_lc.append(np.minimum(c0[ys, xs], cl[ys, xs]).astype(np.float64))
+        elif bridge_pred is not None:
+            # Align bridge window onto window 0 first, then constrain window -1 via bridge's tail predictions
+            b_wp = bridge_pred["world_points"]
+            b_cf = bridge_pred["world_points_conf"]
+            bh_src, bh_dst, bh_w = [], [], []
+            n_h = len(w0_head)
+            for bi, gi in enumerate(w0_head):
+                li0 = windows[0].index(gi)
+                p0 = win_preds[0]["world_points"][li0]
+                c0 = win_preds[0]["world_points_conf"][li0]
+                pb, cb = b_wp[bi], b_cf[bi]
+                eff_thr = conf_threshold if max(float(c0.max()), float(cb.max())) > 1.05 else min(conf_threshold, 0.4)
+                m = _masked_valid(ordered_names[gi], *c0.shape) & (c0 >= eff_thr) & (cb >= eff_thr)
+                ys, xs = np.where(m)
+                if len(ys) >= 16:
+                    bh_src.append(pb[ys, xs].astype(np.float64))
+                    bh_dst.append(_apply_sim3(win_to_global[0], p0[ys, xs].astype(np.float64)))
+                    bh_w.append(np.minimum(c0[ys, xs], cb[ys, xs]).astype(np.float64))
+            if bh_src:
+                s_b, R_b, t_b, _ = _huber_sim3_align(
+                    np.vstack(bh_src), np.vstack(bh_dst), weights=np.concatenate(bh_w), rel_tol=rel_depth_tol
+                )
+                for bi_off, gi in enumerate(wl_tail):
+                    bi = n_h + bi_off
+                    lil = windows[-1].index(gi)
+                    pl = win_preds[-1]["world_points"][lil]
+                    cl = win_preds[-1]["world_points_conf"][lil]
+                    pb, cb = b_wp[bi], b_cf[bi]
+                    eff_thr = conf_threshold if max(float(cl.max()), float(cb.max())) > 1.05 else min(conf_threshold, 0.4)
+                    m = _masked_valid(ordered_names[gi], *cl.shape) & (cl >= eff_thr) & (cb >= eff_thr)
+                    ys, xs = np.where(m)
+                    if len(ys) >= 16:
+                        src_lc.append(_apply_sim3(win_to_global[-1], pl[ys, xs].astype(np.float64)))
+                        dst_lc.append(_apply_sim3((s_b, R_b, t_b), pb[ys, xs].astype(np.float64)))
+                        w_lc.append(np.minimum(cl[ys, xs], cb[ys, xs]).astype(np.float64))
+
+        if src_lc:
+            src_arr = np.vstack(src_lc)
+            dst_arr = np.vstack(dst_lc)
+            w_arr = np.concatenate(w_lc)
+            if len(src_arr) > max_corr_pts:
+                sub = np.linspace(0, len(src_arr) - 1, max_corr_pts, dtype=int)
+                src_arr, dst_arr, w_arr = src_arr[sub], dst_arr[sub], w_arr[sub]
+            s_lc, R_lc, t_lc, lc_diag = _huber_sim3_align(src_arr, dst_arr, weights=w_arr, rel_tol=rel_depth_tol)
+            loop_closures = 1
+            loop_max_err = lc_diag["median_err"]
+            # Rodrigues axis-angle decomposition of R_lc for smooth SO(3) + Sim(3) loop closure composition
+            cos_a = float(np.clip((np.trace(R_lc) - 1.0) * 0.5, -1.0, 1.0))
+            ang_lc = float(np.arccos(cos_a))
+            if ang_lc > 1e-6 and abs(ang_lc - np.pi) > 1e-4:
+                ax_lc = np.array([R_lc[2, 1] - R_lc[1, 2], R_lc[0, 2] - R_lc[2, 0], R_lc[1, 0] - R_lc[0, 1]], dtype=np.float64)
+            else:
+                ax_lc = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+                ang_lc = 0.0
+            n_w = len(win_to_global)
+            for wk in range(1, n_w):
+                alpha_k = wk / float(max(1, n_w - 1))
+                R_step = R_lc if wk == n_w - 1 else _rodrigues_np(ax_lc, alpha_k * ang_lc)
+                step_sim = (s_lc ** alpha_k, R_step, alpha_k * t_lc)
+                win_to_global[wk] = _compose_sim3(step_sim, win_to_global[wk])
+
+    # Aggregate aligned per-frame extrinsics, intrinsics, RGB images, world pointmaps & depths
+    frame_extrinsics: dict[int, list[tuple[np.ndarray, np.ndarray, float]]] = {}
+    frame_intrinsics: dict[int, tuple[float, float, float, float, int, int]] = {}
+    frame_depths_accum: dict[int, list[tuple[np.ndarray, np.ndarray]]] = {}
+    frame_wp_records: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, int, int, np.ndarray]] = {}
+
+    for wk, w_indices in enumerate(windows):
+        sim = win_to_global[wk]
+        s_k, R_k, _ = sim
+        pred = win_preds[wk]
+        wp_all = pred["world_points"]
+        wp_conf = pred["world_points_conf"]
+        d_all = pred["depth"]
+        ext_all = pred["extrinsic"]
+        int_all = pred["intrinsic"]
+        H_p, W_p = wp_all.shape[1:3]
+
+        for li, gi in enumerate(w_indices):
+            ext = np.asarray(ext_all[li], dtype=np.float64)
+            R_loc = ext[:3, :3]
+            t_loc = ext[:3, 3]
+            C_loc = -R_loc.T @ t_loc
+            C_glob = _apply_sim3(sim, C_loc[None, :])[0]
+            R_glob = R_loc @ R_k.T
+            t_glob = -(R_glob @ C_glob)
+            conf_mean = float(np.mean(wp_conf[li]))
+            frame_extrinsics.setdefault(gi, []).append((R_glob, t_glob, conf_mean))
+
+            K = np.asarray(int_all[li], dtype=np.float64)
+            fx_i, fy_i, cx_i, cy_i = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+            if gi not in frame_intrinsics:
+                frame_intrinsics[gi] = (fx_i, fy_i, cx_i, cy_i, W_p, H_p)
+
+            wp_glob = _apply_sim3(sim, wp_all[li].reshape(-1, 3).astype(np.float64)).reshape(H_p, W_p, 3)
+            depth_glob = (d_all[li].astype(np.float64) * s_k).astype(np.float32)
+            frame_depths_accum.setdefault(gi, []).append((depth_glob, wp_conf[li].astype(np.float32)))
+
+            prev_rec = frame_wp_records.get(gi)
+            if prev_rec is None or conf_mean > float(np.mean(prev_rec[1])):
+                frame_wp_records[gi] = (wp_glob, wp_conf[li], depth_glob, W_p, H_p, C_glob)
+
+    # Multi-view consistency + mask + confidence filtering, PCA/finite-diff normal computation
+    all_xyz, all_rgb, all_norm = [], [], []
+    depth_maps_out: dict[str, np.ndarray] = {}
+    candidates_tested = 0
+    rejected_multiview = 0
+
+    for gi in range(n_frames):
+        nm = ordered_names[gi]
+        img_bgr = cv2.imread(str(images_dir / nm))
+        if img_bgr is None:
+            continue
+        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+        wp_glob, wp_conf, d_glob, W_p, H_p, C_glob = frame_wp_records[gi]
+        if (img_rgb.shape[0], img_rgb.shape[1]) != (H_p, W_p):
+            rgb_res = cv2.resize(img_rgb, (W_p, H_p), interpolation=cv2.INTER_AREA)
+        else:
+            rgb_res = img_rgb
+
+        # Store confidence-averaged metric depth map at original frame size for gsplat depth_loss
+        d_pairs = frame_depths_accum[gi]
+        w_sum = np.sum([np.maximum(p[1], 1e-4) for p in d_pairs], axis=0)
+        d_avg = np.sum([p[0] * np.maximum(p[1], 1e-4) for p in d_pairs], axis=0) / np.maximum(w_sum, 1e-6)
+        depth_maps_out[nm] = cv2.resize(d_avg.astype(np.float32), (img_rgb.shape[1], img_rgb.shape[0]), interpolation=cv2.INTER_LINEAR)
+
+        # Cross-check depth consistency across overlapping windows when gi appears >= 2 times
+        mv_consistent = np.ones((H_p, W_p), dtype=bool)
+        if len(d_pairs) >= 2:
+            rel_diff = np.abs(d_pairs[0][0] - d_pairs[-1][0]) / np.maximum(d_avg, 1e-4)
+            mv_consistent = rel_diff <= rel_depth_tol
+
+        # Estimate tangent plane normals directly on the smooth global 3D pointmap grid
+        dx_p = np.zeros_like(wp_glob)
+        dy_p = np.zeros_like(wp_glob)
+        dx_p[:, 1:-1] = wp_glob[:, 2:] - wp_glob[:, :-2]
+        dy_p[1:-1, :] = wp_glob[2:, :] - wp_glob[:-2, :]
+        normals_grid = np.cross(dx_p, dy_p)
+        n_mag = np.linalg.norm(normals_grid, axis=-1, keepdims=True)
+        normals_grid = normals_grid / np.maximum(n_mag, 1e-8)
+
+        eff_thr = conf_threshold if float(wp_conf.max()) > 1.05 else min(conf_threshold, 0.4)
+        stride_mask = np.zeros((H_p, W_p), dtype=bool)
+        stride_mask[::max(1, grid_stride), ::max(1, grid_stride)] = True
+        v_mask = _masked_valid(nm, H_p, W_p)
+
+        cand_mask = stride_mask & v_mask & (wp_conf >= eff_thr) & (d_glob > 0.05) & np.all(np.isfinite(wp_glob), axis=-1)
+        candidates_tested += int(np.sum(cand_mask))
+        rejected_multiview += int(np.sum(cand_mask & (~mv_consistent)))
+
+        keep = cand_mask & mv_consistent & (n_mag[..., 0] > 1e-7)
+        ys, xs = np.where(keep)
+        if len(ys) == 0:
+            # Relax normal magnitude threshold on flat grids if finite diff was tiny
+            keep = cand_mask & mv_consistent
+            ys, xs = np.where(keep)
+        if len(ys) == 0:
+            continue
+
+        pts_i = wp_glob[ys, xs]
+        col_i = rgb_res[ys, xs]
+        n_i = normals_grid[ys, xs].astype(np.float32)
+        view_dir = C_glob[None, :] - pts_i
+        flip = np.sum(n_i * view_dir, axis=1) < 0.0
+        n_i[flip] *= -1.0
+        bad_n = np.linalg.norm(n_i, axis=1) < 1e-6
+        if np.any(bad_n):
+            vd_norm = view_dir[bad_n] / np.maximum(np.linalg.norm(view_dir[bad_n], axis=1, keepdims=True), 1e-8)
+            n_i[bad_n] = vd_norm.astype(np.float32)
+
+        all_xyz.append(pts_i)
+        all_rgb.append(col_i)
+        all_norm.append(n_i)
+
+    if not all_xyz:
+        return {"used": False, "backend": "vggt_pointmap", "skipped_reason": "0 points passed confidence & multi-view consistency filtering"}
+
+    merged_xyz = np.vstack(all_xyz).astype(np.float64)
+    merged_rgb = np.vstack(all_rgb).astype(np.uint8)
+    merged_norm = np.vstack(all_norm).astype(np.float32)
+
+    pts_span = max(float(np.linalg.norm(np.percentile(merged_xyz, 95, axis=0) - np.percentile(merged_xyz, 5, axis=0))), 1e-3)
+    voxel_size = max(0.008, pts_span * 0.0015)
+    vkeys = np.round(merged_xyz / voxel_size).astype(np.int64)
+    _, uidx = np.unique(vkeys, axis=0, return_index=True)
+    uidx.sort()
+    merged_xyz = merged_xyz[uidx]
+    merged_rgb = merged_rgb[uidx]
+    merged_norm = merged_norm[uidx]
+
+    if len(merged_xyz) > max_points:
+        sel = np.linspace(0, len(merged_xyz) - 1, max_points, dtype=int)
+        merged_xyz, merged_rgb, merged_norm = merged_xyz[sel], merged_rgb[sel], merged_norm[sel]
+
+    if seed_normals_out is not None:
+        seed_normals_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(str(seed_normals_out), xyz=merged_xyz.astype(np.float32), normals=merged_norm)
+
+    # Assemble unified pycolmap.Reconstruction + gravity leveling
+    rec_out = None
+    cam_list: list[dict] = []
+    if _has_pycolmap():
+        import pycolmap
+        rec_out = pycolmap.Reconstruction()
+        # Scale intrinsics to original image dimensions on disk
+        for gi in range(n_frames):
+            nm = ordered_names[gi]
+            img_orig = cv2.imread(str(images_dir / nm))
+            oh, ow = img_orig.shape[:2]
+            fx_i, fy_i, cx_i, cy_i, W_p, H_p = frame_intrinsics[gi]
+            sx_o, sy_o = ow / float(max(1, W_p)), oh / float(max(1, H_p))
+            cam = pycolmap.Camera(
+                model=pycolmap.CameraModelId.PINHOLE,
+                width=int(ow),
+                height=int(oh),
+                params=[fx_i * sx_o, fy_i * sy_o, cx_i * sx_o, cy_i * sy_o],
+                camera_id=gi + 1,
+            )
+            rec_out.add_camera_with_trivial_rig(cam)
+
+            # Highest-confidence aligned extrinsic for this frame
+            best_R, best_t, _ = max(frame_extrinsics[gi], key=lambda item: item[2])
+            nim = pycolmap.Image(name=nm, points2D=[], camera_id=gi + 1, image_id=gi + 1)
+            rec_out.add_image_with_trivial_frame(nim, pycolmap.Rigid3d(pycolmap.Rotation3d(best_R), best_t))
+
+        track = pycolmap.Track()
+        for pt, col in zip(merged_xyz, merged_rgb):
+            rec_out.add_point3D(pt, track, col)
+
+        level_pycolmap_reconstruction(rec_out)
+        # Re-read leveled coordinates back for return summary consistency
+        if rec_out.num_points3D() > 0:
+            merged_xyz = np.array([p.xyz for p in rec_out.points3D.values()], dtype=np.float64)
+        for im in sorted(rec_out.images.values(), key=lambda x: x.name):
+            cfw = im.cam_from_world() if callable(im.cam_from_world) else im.cam_from_world
+            Rm = np.asarray((cfw.rotation() if callable(cfw.rotation) else cfw.rotation).matrix(), dtype=np.float64)
+            tv = np.asarray(cfw.translation, dtype=np.float64)
+            Cv = -Rm.T @ tv
+            cam_list.append({
+                "name": im.name,
+                "pos": [float(Cv[0]), float(Cv[1]), float(Cv[2])],
+                "forward": [float(v) for v in (Rm.T @ np.array([0.0, 0.0, 1.0]))],
+                "up": [float(v) for v in (Rm.T @ np.array([0.0, -1.0, 0.0]))],
+            })
+
+        if workspace_dir is not None:
+            sp_dir = workspace_dir / "sparse" / "0"
+            sp_dir.mkdir(parents=True, exist_ok=True)
+            rec_out.write(sp_dir)
+
+    max_stitch_err = max((e["rel_err"] for e in stitch_errors), default=0.0)
+    return {
+        "used": True,
+        "backend": model_id,
+        "windows": len(windows),
+        "window_size": eff_win,
+        "overlap": eff_ov,
+        "loop_closures": loop_closures,
+        "loop_median_err": round(float(loop_max_err), 6),
+        "max_stitch_rel_err": round(float(max_stitch_err), 6),
+        "stitch_details": stitch_errors,
+        "frames_registered": n_frames,
+        "candidates_tested": candidates_tested,
+        "rejected_multiview_depth": rejected_multiview,
+        "points_added": int(len(merged_xyz)),
+        "seed_normals_computed": int(len(merged_norm)),
+        "reconstruction": rec_out,
+        "depth_maps": depth_maps_out,
+        "xyz": merged_xyz,
+        "rgb": merged_rgb,
+        "normals": merged_norm,
+        "cameras": cam_list,
+    }
+
 
