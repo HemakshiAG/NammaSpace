@@ -3444,6 +3444,7 @@ def reconstruct_multiview_pointmaps(
             rec_out.add_point3D(pt, track, col)
 
         level_pycolmap_reconstruction(rec_out)
+        ensure_colmap_image_point_tracks(rec_out)
         # Re-read leveled coordinates back for return summary consistency
         if rec_out.num_points3D() > 0:
             merged_xyz = np.array([p.xyz for p in rec_out.points3D.values()], dtype=np.float64)
@@ -3487,5 +3488,84 @@ def reconstruct_multiview_pointmaps(
         "normals": merged_norm,
         "cameras": cam_list,
     }
+
+
+def ensure_colmap_image_point_tracks(
+    rec,
+    *,
+    min_points_per_image: int = 32,
+    max_points_per_image: int = 384,
+    max_candidates: int = 40_000,
+) -> dict:
+    """
+    Guarantee every registered pycolmap.Image in `rec` has tracked 2D->3D point observations.
+    Without Point3D track links, gsplat's Parser.point_indices omits zero-track images and
+    raises KeyError under --depth_loss (affecting VGGT-adopted scenes, textureless frames,
+    and Difix3D+ off-path synthetic views).
+    """
+    if rec is None or not _has_pycolmap():
+        return {"images_updated": 0, "tracks_added": 0}
+    n_pts = int(rec.num_points3D() if callable(rec.num_points3D) else rec.num_points3D)
+    if n_pts == 0 or len(rec.images) == 0:
+        return {"images_updated": 0, "tracks_added": 0}
+
+    import pycolmap
+
+    pids = np.fromiter(rec.points3D.keys(), dtype=np.int64, count=n_pts)
+    pts = np.array([rec.points3D[int(pid)].xyz for pid in pids], dtype=np.float64)
+    if len(pids) > max_candidates:
+        sel_c = np.linspace(0, len(pids) - 1, max_candidates, dtype=int)
+        pids = pids[sel_c]
+        pts = pts[sel_c]
+
+    images_updated = 0
+    tracks_added = 0
+    for iid in list(rec.images.keys()):
+        im = rec.images[iid]
+        if not im.has_pose:
+            continue
+        n_cur = int(im.num_points3D() if callable(im.num_points3D) else im.num_points3D)
+        if n_cur >= min_points_per_image:
+            continue
+        need = max(0, int(max_points_per_image) - n_cur)
+        if need <= 0:
+            continue
+
+        cam = rec.cameras[im.camera_id]
+        fx, fy, cx, cy = unpack_colmap_camera_intrinsics(cam)
+        W, H = int(cam.width), int(cam.height)
+        cfw = im.cam_from_world() if callable(im.cam_from_world) else im.cam_from_world
+        R = np.asarray((cfw.rotation() if callable(cfw.rotation) else cfw.rotation).matrix(), dtype=np.float64)
+        t = np.asarray(cfw.translation, dtype=np.float64)
+
+        cam_xyz = (R @ pts.T + t[:, None]).T
+        z = cam_xyz[:, 2]
+        valid = z > 0.05
+        if not np.any(valid):
+            continue
+        safe_z = np.where(valid, z, 1.0)
+        uv_u = fx * (cam_xyz[:, 0] / safe_z) + cx
+        uv_v = fy * (cam_xyz[:, 1] / safe_z) + cy
+        cand_idx = np.where(valid & (uv_u >= 0.5) & (uv_u < W - 0.5) & (uv_v >= 0.5) & (uv_v < H - 0.5))[0]
+        if len(cand_idx) == 0:
+            continue
+
+        seen_pids = {int(p2d.point3D_id) for p2d in im.points2D if p2d.has_point3D()}
+        if seen_pids:
+            cand_idx = np.array([int(ci) for ci in cand_idx if int(pids[ci]) not in seen_pids], dtype=int)
+            if len(cand_idx) == 0:
+                continue
+        if len(cand_idx) > need:
+            cand_idx = cand_idx[np.linspace(0, len(cand_idx) - 1, need, dtype=int)]
+
+        for ci in cand_idx:
+            p2d_idx = len(im.points2D)
+            im.points2D.append(pycolmap.Point2D([float(uv_u[ci]), float(uv_v[ci])]))
+            rec.add_observation(int(pids[ci]), pycolmap.TrackElement(int(iid), int(p2d_idx)))
+            tracks_added += 1
+        images_updated += 1
+
+    return {"images_updated": images_updated, "tracks_added": tracks_added}
+
 
 
