@@ -3034,7 +3034,11 @@ def _default_vggt_window_predictor(
         }
 
     def _cleanup():
-        del model
+        nonlocal model
+        if model is not None:
+            model = None
+        import gc
+        gc.collect()
         torch.cuda.empty_cache()
 
     _predict.cleanup = _cleanup  # type: ignore[attr-defined]
