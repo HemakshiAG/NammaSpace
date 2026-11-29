@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Namma Space — Autonomous 3D Digital Twins from Smartphone Video</title>
-  <meta name="description" content="Namma Space reconstructs photorealistic, navigable 3D digital twins of indoor real estate from standard smartphone walkthrough videos using 3D Gaussian Splatting.">
+  <title>NammaSpace // Spatial Studio — Autonomous 3D Digital Twins</title>
+  <meta name="description" content="NammaSpace Spatial Studio reconstructs photorealistic, navigable 3D Gaussian digital twins of indoor real estate from smartphone video.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <script src="./coi-serviceworker.js"></script>
   <script type="importmap">
@@ -19,354 +22,414 @@
 <body>
 
   <!-- ========================================================================= -->
-  <!-- VIEW 1: NAMMA SPACE LANDING & CAPTURE WORKFLOW PORTAL                     -->
+  <!-- VIEW 1: NAMMASPACE SPATIAL STUDIO — LANDING & CAPTURE PORTAL              -->
   <!-- ========================================================================= -->
-  <div id="landing-view" class="view-section">
-    
-    <!-- Navigation Bar -->
-    <header class="navbar">
-      <a href="#home" class="nav-brand">
-        <div class="nav-logo-icon">NS</div>
-        <span class="nav-title">Namma Space</span>
-        <span class="nav-badge">Round 1</span>
-      </a>
+  <div id="landing-view" class="landing-view">
 
-      <nav class="nav-links">
-        <a href="#workflow" class="nav-link">Capture SOP</a>
-        <a href="#specs" class="nav-link">Specifications</a>
-        <button id="nav-btn-launch" class="btn-primary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+    <header class="navbar">
+      <div class="container nav-inner">
+        <a href="#home" class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
+              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"></path>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <span class="brand-name">NammaSpace</span>
+            <span class="brand-sub">Spatial Studio</span>
+          </div>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary Navigation">
+          <a href="#upload-portal-card">Upload Asset</a>
+          <a href="#workflow">Pipeline</a>
+          <a href="#specs">Architecture</a>
+        </nav>
+
+        <button id="nav-btn-launch" class="btn btn-primary btn-sm" type="button">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
           Launch 3D Twin
         </button>
-      </nav>
+      </div>
     </header>
 
-    <!-- Hero Section -->
-    <main id="home" class="hero">
-      <div class="hero-pill">
-        <span class="hero-pill-dot"></span>
-        Techfest IIT Bombay 2026–27 | Namma Space
-      </div>
-
-      <h1 class="hero-title">
-        Autonomous 3D Spatial Twins<br>From Smartphone Video.
-      </h1>
-
-      <p class="hero-subtitle">
-        Transform ordinary indoor smartphone walkthroughs into navigable, photorealistic 
-        3D Gaussian radiance fields. Instant browser roaming with zero cloud dependencies at inference.
-      </p>
-
-      <div class="hero-actions">
-        <button id="hero-btn-upload-trigger" class="btn-primary" style="padding: 12px 28px; font-size: 1rem; background: linear-gradient(135deg, #10b981, #059669); border-color: #10b981;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          Upload Walkthrough Video
-        </button>
-        <button id="hero-btn-launch" class="btn-secondary" style="padding: 12px 28px; font-size: 1rem;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-          Explore Current Room
-        </button>
-        <a href="#workflow" class="btn-secondary" style="padding: 12px 24px; font-size: 0.95rem;">
-          Capture SOP
-        </a>
-      </div>
-
-      <!-- Autonomous Direct Video Reconstruction Portal -->
-      <div id="upload-portal-card" class="upload-portal-card">
-        <div class="upload-dropzone" id="upload-dropzone">
-          <input type="file" id="video-file-input" accept=".mp4,.mov,.m4v,.avi,.zip,.splat,.ksplat,.ply" style="display: none;">
-          <div class="upload-icon-wrapper">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          </div>
-          <div class="upload-title">Drop your Smartphone Room Walkthrough Video Here</div>
-          <div class="upload-subtitle">Accepts .mp4, .mov (local server) or .splat / .ksplat / .ply / .zip</div>
-          <button type="button" id="btn-browse-file" class="btn-primary" style="margin-top: 14px; padding: 8px 22px; font-size: 0.88rem;">
-            Browse Video File
-          </button>
-        </div>
-
-        <!-- Live Reconstruction Progress Card -->
-        <div id="reconstruction-progress-card" class="reconstruction-progress-card" style="display: none;">
-          <div class="progress-card-header">
-            <div class="progress-file-info">
-              <span id="progress-file-badge" class="file-badge">VIDEO</span>
-              <span id="progress-filename" class="file-name">my_walkthrough.mp4</span>
-            </div>
-            <span id="progress-pct-badge" class="pct-badge">0%</span>
+    <main id="home" class="container">
+      <section class="hero">
+        <div>
+          <div class="hero-eyebrow">
+            <span class="status-dot" aria-hidden="true"></span>
+            Techfest IIT Bombay · Round 1 Spatial Engine
           </div>
 
-          <!-- Stepper Indicator -->
-          <div class="pipeline-stepper">
-            <div class="step-item step-active" id="step-1">
-              <div class="step-circle">1</div>
-              <div class="step-label">Frames</div>
-            </div>
-            <div class="step-line" id="line-1"></div>
-            <div class="step-item" id="step-2">
-              <div class="step-circle">2</div>
-              <div class="step-label">360° Poses</div>
-            </div>
-            <div class="step-line" id="line-2"></div>
-            <div class="step-item" id="step-3">
-              <div class="step-circle">3</div>
-              <div class="step-label">3D Geometry</div>
-            </div>
-            <div class="step-line" id="line-3"></div>
-            <div class="step-item" id="step-4">
-              <div class="step-circle">4</div>
-              <div class="step-label">Launch</div>
-            </div>
-          </div>
+          <h1 class="hero-title">
+            Architectural 3D Twins.<br>
+            <span class="hero-title-muted">From Ordinary Smartphone Video.</span>
+          </h1>
 
-          <!-- Animated Progress Bar -->
-          <div class="progress-bar-track">
-            <div id="reconstruction-progress-bar" class="progress-bar-active"></div>
-          </div>
+          <p class="hero-subtitle">
+            Reconstruct photorealistic indoor rooms with hybrid SfM + VGGT-1B geometry,
+            view-dependent SH3 Gaussian splatting, and instant 60 FPS WebGL2 roaming inside the browser.
+          </p>
 
-          <!-- Real-time Status Message -->
-          <div class="progress-status-row">
-            <div class="pulse-indicator"></div>
-            <span id="reconstruction-status-text">Uploading video to autonomous pipeline...</span>
-          </div>
-        </div>
-
-        <!-- Recent Persistent Reconstructions (local serve_web.py mode) -->
-        <div id="recent-jobs-panel" class="recent-jobs-panel" style="display: none;">
-          <div class="recent-jobs-header">
-            <span>Recent Reconstructions</span>
-            <span id="recent-jobs-count" class="recent-jobs-count"></span>
-          </div>
-          <div id="recent-jobs-list" class="recent-jobs-list"></div>
-        </div>
-      </div>
-
-      <!-- Preview Window Mockup -->
-      <div class="hero-preview-card">
-        <div class="hero-preview-header">
-          <div class="window-dots">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-yellow"></span>
-            <span class="dot dot-green"></span>
-          </div>
-          <span>NammaSpace WebGL2 Viewer — 378,886 Gaussians @ 60 FPS</span>
-          <span style="font-family: var(--font-mono); color: var(--accent-cyan);">WASD FLY MODE</span>
-        </div>
-        <div class="hero-preview-content">
-          <img src="./preview.png" alt="Namma Space 3D Viewer Roaming Telemetry" class="hero-preview-img" onerror="this.style.display='none'">
-          <div class="hero-preview-overlay">
-            <button id="preview-btn-play" class="btn-primary" style="padding: 14px 28px; font-size: 1rem; border-radius: 30px;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-              Enter Interactive 3D Room
+          <div class="hero-actions">
+            <button id="hero-btn-launch" class="btn btn-primary btn-lg" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+              Launch Spatial Viewer
             </button>
-            <span style="color: var(--text-muted); font-size: 0.85rem;">Left-Drag Orbit &bull; Right-Drag Pan &bull; WASD First-Person Fly</span>
+            <button id="hero-btn-upload-trigger" class="btn btn-secondary btn-lg" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              Upload Capture or Splat
+            </button>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="hero-metric">
+              <span class="hero-metric-val tabular-nums">SH3 Master</span>
+              <span class="hero-metric-label">View-dependent speculars</span>
+            </div>
+            <div class="hero-metric">
+              <span class="hero-metric-val tabular-nums">OnChange</span>
+              <span class="hero-metric-label">Zero idle GPU burn</span>
+            </div>
+            <div class="hero-metric">
+              <span class="hero-metric-val tabular-nums">2D NavMesh</span>
+              <span class="hero-metric-label">Collision guard &amp; POIs</span>
+            </div>
           </div>
         </div>
-      </div>
+
+        <div class="hero-preview">
+          <div class="preview-frame">
+            <div class="preview-grid" aria-hidden="true"></div>
+            <div class="preview-badge-top">
+              <span>NAMMASPACE // SPATIAL STUDIO</span>
+              <span class="tabular-nums">WEBGL2 · ACES</span>
+            </div>
+            <div class="preview-center">
+              <button id="preview-btn-play" class="btn btn-primary" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                Enter Interactive Twin
+              </button>
+              <span class="preview-caption">Orbit · 6-DOF WASD Walk · Waypoint Tour</span>
+            </div>
+          </div>
+          <div class="preview-footer tabular-nums">
+            <span>Studio .ply/.ksplat &amp; Lite .splat</span>
+            <span>WebGL2 Ready</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Autonomous Capture & Asset Portal -->
+      <section class="upload-portal-section">
+        <div id="upload-portal-card" class="upload-card">
+          <div class="upload-card-head">
+            <div>
+              <h2 class="upload-card-title">Spatial Capture &amp; Scene Dropzone</h2>
+              <p class="upload-card-sub">Drop a finished reconstruction asset for instant inspection or a smartphone walkthrough video for pipeline processing.</p>
+            </div>
+            <span class="upload-formats-chip">.zip · .ply · .ksplat · .splat · .mp4 · .mov</span>
+          </div>
+
+          <div id="upload-dropzone" class="upload-dropzone" role="button" tabindex="0" aria-label="Upload 3D asset or video">
+            <input type="file" id="video-file-input" accept=".mp4,.mov,.avi,.mkv,.zip,.splat,.ksplat,.ply,video/*" style="display: none;">
+            <div class="dropzone-icon-wrap" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <h3>Drop scene bundle or walkthrough video</h3>
+            <p>Supports namma_space_assets.zip, .ply/.ksplat SH3 master splats, .splat previews, or .mp4/.mov video</p>
+            <button id="btn-browse-file" class="btn btn-secondary btn-sm" type="button">Choose File</button>
+          </div>
+
+          <div id="reconstruction-progress-card" class="reconstruction-progress-card" style="display: none;">
+            <div class="progress-card-header">
+              <div class="progress-file-info">
+                <span id="progress-file-badge" class="file-badge">VIDEO</span>
+                <span id="progress-filename" class="file-name">room_walkthrough.mp4</span>
+              </div>
+              <span id="progress-pct-badge" class="pct-badge tabular-nums">0%</span>
+            </div>
+
+            <div class="pipeline-stepper">
+              <div id="step-1" class="step-item step-active">
+                <div class="step-circle">1</div>
+                <span class="step-label">Frames</span>
+              </div>
+              <div id="line-1" class="step-line"></div>
+              <div id="step-2" class="step-item">
+                <div class="step-circle">2</div>
+                <span class="step-label">COLMAP + VGGT</span>
+              </div>
+              <div id="line-2" class="step-line"></div>
+              <div id="step-3" class="step-item">
+                <div class="step-circle">3</div>
+                <span class="step-label">2DGS / SH3</span>
+              </div>
+              <div id="line-3" class="step-line"></div>
+              <div id="step-4" class="step-item">
+                <div class="step-circle">4</div>
+                <span class="step-label">NavMesh</span>
+              </div>
+            </div>
+
+            <div class="progress-bar-track">
+              <div id="reconstruction-progress-bar" class="progress-bar-active"></div>
+            </div>
+
+            <div class="progress-status-row">
+              <span class="status-dot is-loading" aria-hidden="true"></span>
+              <span id="reconstruction-status-text">Initializing pipeline…</span>
+            </div>
+          </div>
+
+          <div id="recent-jobs-panel" class="recent-jobs-panel" style="display: none;">
+            <div class="recent-jobs-header">
+              <span>Recent Reconstructions</span>
+              <span id="recent-jobs-count" class="recent-jobs-count tabular-nums">0</span>
+            </div>
+            <div id="recent-jobs-list" class="recent-jobs-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4-Stage Reconstruction Architecture (exact 4 cards inside #workflow) -->
+      <section id="workflow" class="section">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">End-to-End Methodology</div>
+            <h2 class="section-title">Four-Stage Reconstruction Pipeline</h2>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <article class="card">
+            <div class="card-step tabular-nums">01 // CAPTURE</div>
+            <h3>Smartphone Keyframing</h3>
+            <p>Laplacian sharpness filtering extracts blur-free, wide-overlap frames along slow handheld room orbits.</p>
+          </article>
+          <article class="card">
+            <div class="card-step tabular-nums">02 // GEOMETRY</div>
+            <h3>COLMAP &amp; VGGT-1B</h3>
+            <p>Metric SfM registration fuses with VGGT multi-view depth pointmaps and gravity alignment for dense seeds.</p>
+          </article>
+          <article class="card">
+            <div class="card-step tabular-nums">03 // RADIANCE</div>
+            <h3>Depth-Guided 2DGS</h3>
+            <p>Anti-aliased surface splatting with SH3 view-dependent lighting yields dual Studio Master &amp; Lite tiers.</p>
+          </article>
+          <article class="card">
+            <div class="card-step tabular-nums">04 // SPATIAL UX</div>
+            <h3>NavMesh &amp; Zero-Idle</h3>
+            <p>Occupancy collision bounds, detected room waypoints, and RenderMode.OnChange keep panning effortless.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Technical Specifications -->
+      <section id="specs" class="section">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">System Telemetry</div>
+            <h2 class="section-title">Studio Viewer Specifications</h2>
+          </div>
+        </div>
+
+        <div class="specs-table-wrap">
+          <table class="specs-table">
+            <thead>
+              <tr>
+                <th>Subsystem</th>
+                <th>Implementation</th>
+                <th>Target Budget</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Primary Viewport Engine</td>
+                <td>WebGL2 · ACES Filmic · GPU Radix Sort</td>
+                <td>92%+ Unobstructed Canvas</td>
+              </tr>
+              <tr>
+                <td>Asset Streaming Tiers</td>
+                <td>Studio Master (.ply / .ksplat SH3) &amp; Lite (.splat)</td>
+                <td>Zero-pose-reset switch</td>
+              </tr>
+              <tr>
+                <td>Frame Pacing</td>
+                <td>RenderMode.OnChange + Adaptive DPR (1.0x–2.0x)</td>
+                <td>60 FPS active / ~0% idle</td>
+              </tr>
+              <tr>
+                <td>Spatial Navigation</td>
+                <td>Orbit + 6-DOF WASD Walk + Nav Guard + Waypoint Tour</td>
+                <td>nav_data.json &amp; quality_report.json</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="landing-footer">
+        <span>NammaSpace Spatial Studio · Techfest IIT Bombay 2026–27</span>
+        <span class="tabular-nums">WebGL2 · GaussianSplats3D · Three.js</span>
+      </footer>
     </main>
-
-    <!-- Capture Workflow Section -->
-    <section id="workflow" class="section-wrapper" style="border-top: 1px solid var(--border-subtle);">
-      <div class="section-tag">Standard Operating Procedure</div>
-      <h2 class="section-heading">4-Stage Smartphone Capture Protocol</h2>
-      <p class="section-description">
-        Indoor photogrammetry requires strict spatial parallax rather than casual video recording. 
-        Our protocol ensures robust Structure-from-Motion registration on everyday mobile devices.
-      </p>
-
-      <div class="grid-4">
-        <div class="card">
-          <div class="card-step">PHASE 01</div>
-          <h3 class="card-title">Room Conditioning</h3>
-          <p class="card-text">
-            Clear floor pathways, turn off oscillating fans, stabilize diffuse indoor lighting, 
-            and place high-contrast anchor patterns on bare, featureless walls.
-          </p>
-        </div>
-
-        <div class="card">
-          <div class="card-step">PHASE 02</div>
-          <h3 class="card-title">Camera Configuration</h3>
-          <p class="card-text">
-            Standard 1.0× wide lens in 1080p @ 30 fps landscape mode. Mandatory AE/AF lock 
-            freezes exposure and focus, preserving photometric consistency across views.
-          </p>
-        </div>
-
-        <div class="card">
-          <div class="card-step">PHASE 03</div>
-          <h3 class="card-title">Dual-Loop Trajectory</h3>
-          <p class="card-text">
-            Execute a 45–75 second heel-to-toe "ninja walk" (0.5–0.8 m/s). Outer perimeter pass 
-            followed by an inward-facing interior orbit around central furniture.
-          </p>
-        </div>
-
-        <div class="card">
-          <div class="card-step">PHASE 04</div>
-          <h3 class="card-title">Stationary Buffers</h3>
-          <p class="card-text">
-            Hold completely still for 3–4 seconds at the start and end of recording to absorb 
-            screen-tap vibration within the automated 5% trim filter.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Technical Specifications Section -->
-    <section id="specs" class="section-wrapper" style="border-top: 1px solid var(--border-subtle);">
-      <div class="section-tag">Engineering Specifications</div>
-      <h2 class="section-heading">Reconstruction & Delivery Benchmarks</h2>
-      <p class="section-description">
-        Validated metrics for local browser delivery and remote 3D Gaussian radiance field optimization.
-      </p>
-
-      <table class="specs-table">
-        <thead>
-          <tr>
-            <th>Pipeline Attribute</th>
-            <th>Specification</th>
-            <th>Implementation Detail</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Spatial Representation</strong></td>
-            <td>3D Gaussian Splatting (3DGS)</td>
-            <td>Explicit point radiance field with covariance matrices</td>
-            <td><span class="badge-ok">ACTIVE</span></td>
-          </tr>
-          <tr>
-            <td><strong>Web Binary Format</strong></td>
-            <td>Compact `.splat` (32 bytes / Gaussian)</td>
-            <td>Position (f32*3), Scale (f32*3), RGBA (u8*4), Rot (u8*4)</td>
-            <td><span class="badge-ok">VERIFIED</span></td>
-          </tr>
-          <tr>
-            <td><strong>Scene Footprint</strong></td>
-            <td>12.12 MB (378,886 Gaussians)</td>
-            <td>Streams over HTTP with sub-2s initial load</td>
-            <td><span class="badge-ok">VERIFIED</span></td>
-          </tr>
-          <tr>
-            <td><strong>Client Rendering Runtime</strong></td>
-            <td>Three.js v0.170.0 + WebGL2</td>
-            <td>WebAssembly depth sort worker running at 60 FPS</td>
-            <td><span class="badge-ok">ACTIVE</span></td>
-          </tr>
-          <tr>
-            <td><strong>Navigation Telemetry</strong></td>
-            <td>Live XYZ Coordinate HUD</td>
-            <td>First-person WASD fly roaming & mouse orbit/pan</td>
-            <td><span class="badge-ok">VERIFIED</span></td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
-
-    <!-- Footer -->
-    <footer style="border-top: 1px solid var(--border-subtle); padding: 40px 24px; text-align: center; color: var(--text-dim); font-size: 0.85rem;">
-      <p>Techfest IIT Bombay 2026–27 &bull; Namma Space (Round 1: 3D Reconstruction & Roaming)</p>
-      <p style="margin-top: 6px;">Engineered with Roomsplat, Inria 3D Gaussian Splatting, COLMAP SfM, and Three.js.</p>
-    </footer>
-
   </div>
 
   <!-- ========================================================================= -->
-  <!-- VIEW 2: IMMERSIVE 3D SPATIAL VIEWER VIEW                                  -->
+  <!-- VIEW 2: FULLSCREEN 3D SPATIAL STUDIO VIEWER                               -->
   <!-- ========================================================================= -->
-  <div id="viewer-view" class="view-section view-hidden">
-    
-    <!-- 3D Canvas Mount Point -->
+  <div id="viewer-view" class="viewer-view view-hidden">
+
+    <!-- Edge-to-edge 100vw x 100vh WebGL2 Splat Canvas -->
     <div id="canvas-container"></div>
 
-    <!-- Viewer Top Bar Overlay -->
-    <div class="viewer-topbar">
-      <button id="viewer-btn-back" class="btn-back">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-        Return to Overview
+    <!-- 1. Top-Left Minimal Brand & Scene Pill -->
+    <div class="hud-top-left viewer-hud-layer studio-glass">
+      <button id="viewer-btn-back" class="hud-pill-btn" type="button" title="Return to Capture Portal (Esc)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Studio
       </button>
-
-      <div id="viewer-scene-name" class="viewer-scene-name">
-        <span style="color: var(--accent-cyan); margin-right: 6px;">●</span> <span id="viewer-scene-label">Namma Space Spatial Twin</span>
-        <span id="viewer-quality-badge" class="nav-badge" style="display: none; margin-left: 8px;"></span>
-      </div>
-
-      <div class="viewer-actions">
-        <div id="poi-jump-group" class="poi-jump-group" style="display: none;">
-          <input id="poi-search" class="poi-search-input" type="search" placeholder="Find POI…" aria-label="Search Points of Interest" />
-          <select id="poi-select" class="poi-select" aria-label="Jump to Point of Interest"></select>
-        </div>
-        <button id="btn-glide-toggle" class="btn-collision-toggle" style="display: none;" title="Smoothly glide along reconstructed walkthrough path">
-          Walkthrough Tour: OFF
-        </button>
-        <button id="btn-collision-toggle" class="btn-collision-toggle active" title="Toggle 2D NavMesh wall/bounds guard">
-          Nav Guard: ON
-        </button>
-        <div id="quality-switch" class="quality-switch" style="display: none;">
-          <button id="btn-quality-splat" class="quality-btn" title="Lite Preview 32-byte SH0">Lite Preview (.splat)</button>
-          <button id="btn-quality-hq" class="quality-btn active" title="Studio Master full SH3 view-dependent lighting">Studio Master (SH3)</button>
-        </div>
-        <button id="btn-fullscreen" class="btn-icon" title="Toggle Fullscreen">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-        </button>
+      <span class="hud-divider" aria-hidden="true"></span>
+      <span class="studio-wordmark">NAMMASPACE // SPATIAL STUDIO</span>
+      <span class="hud-divider" aria-hidden="true"></span>
+      <div id="viewer-scene-name" class="scene-status-group">
+        <span id="viewer-status-dot" class="status-dot is-loading" aria-hidden="true"></span>
+        <span id="viewer-scene-label" class="scene-label-text">Namma Space Spatial Twin</span>
       </div>
     </div>
 
-    <!-- Live Performance & Telemetry Coordinates HUD -->
-    <div id="viewer-perf-hud" class="viewer-perf-hud"></div>
-    <div id="viewer-coords" class="viewer-hud-coords">
+    <!-- 2. Top-Right Telemetry & Asset Tier Switcher -->
+    <div class="hud-top-right viewer-hud-layer studio-glass">
+      <div id="viewer-perf-hud" class="perf-hud-readout tabular-nums">Loading · -- FPS</div>
+
+      <div class="quality-badge-wrap">
+        <button id="viewer-quality-badge" type="button" class="viewer-quality-badge tabular-nums" style="display: none;" aria-describedby="quality-popover"></button>
+        <div id="quality-popover" class="quality-popover" role="tooltip">
+          <div class="quality-popover-title">Reconstruction Quality Report</div>
+          <div id="quality-popover-grid" class="quality-popover-grid"></div>
+          <div id="quality-popover-note" class="quality-popover-note">Diagnostics unavailable</div>
+        </div>
+      </div>
+
+      <div id="quality-switch" class="segmented-pill" style="display: none;" role="group" aria-label="Asset Tier Switcher">
+        <button id="btn-quality-hq" type="button" class="hud-pill-btn active" title="Studio Master lossless SH3 radiance field">Studio Master</button>
+        <button id="btn-quality-splat" type="button" class="hud-pill-btn" title="Lite Preview fast 32-byte SH0 splats">Lite Preview</button>
+      </div>
+
+      <button id="btn-viewer-upload" type="button" class="hud-pill-btn hud-icon-btn" title="Open asset or video upload drawer" aria-label="Upload scene asset">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+      </button>
+
+      <button id="btn-fullscreen" type="button" class="hud-pill-btn hud-icon-btn" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+    </div>
+
+    <!-- 3. Bottom-Center Floating Spatial Dock -->
+    <div id="spatial-dock" class="spatial-dock viewer-hud-layer studio-glass" role="toolbar" aria-label="Spatial Navigation Controls">
+      <div id="poi-jump-group" class="poi-jump-group" style="display: none;">
+        <input id="poi-search" class="poi-search-input" type="search" placeholder="POI…" aria-label="Filter waypoints" />
+        <select id="poi-select" class="poi-select" aria-label="Jump to waypoint"></select>
+      </div>
+
+      <button id="btn-glide-toggle" type="button" class="hud-pill-btn tour-btn-wrap" style="display: none;" title="Play or pause smooth walkthrough camera tour">
+        <span id="tour-btn-label">Walkthrough Tour: OFF</span>
+        <span class="tour-progress-bar" aria-hidden="true"><span id="tour-progress-fill" class="tour-progress-fill"></span></span>
+      </button>
+
+      <div id="nav-mode-switch" class="segmented-pill" role="group" aria-label="Navigation Mode">
+        <button id="btn-mode-orbit" type="button" class="hud-pill-btn active" title="Orbit inspect camera">Orbit</button>
+        <button id="btn-mode-walk" type="button" class="hud-pill-btn" title="Walk camera with WASD + Shift sprint">Walk</button>
+      </div>
+
+      <button id="btn-collision-toggle" type="button" class="hud-pill-btn btn-collision-toggle active" title="Toggle 2D NavMesh wall and bounds guard">
+        Nav Guard: ON
+      </button>
+
+      <button id="btn-reset-camera" type="button" class="hud-pill-btn" title="Reset camera to Overview Spawn (R)">
+        Reset
+      </button>
+
+      <button id="btn-zen-mode" type="button" class="hud-pill-btn" title="Hide all HUD overlays (H)">
+        Zen
+      </button>
+    </div>
+
+    <!-- Bottom-Left Tabular Coordinates -->
+    <div id="viewer-coords" class="viewer-coords viewer-hud-layer studio-glass tabular-nums">
       x:   0.000  y:   0.000  z:   0.000
     </div>
 
-    <!-- Controls Guide HUD with Live Key Feedback -->
-    <div class="viewer-hud-controls">
-      <div class="hud-controls-title">
-        <span>NAVIGATION</span>
-        <span style="font-size: 0.68rem; color: var(--accent-cyan); font-weight: 500;">6-DOF FLY</span>
-      </div>
-      <div class="hud-key-group">
-        <span style="font-size: 0.72rem; width: 60px; display: inline-block;">Move:</span>
-        <span id="key-w" class="hud-key">W</span>
-        <span id="key-a" class="hud-key">A</span>
-        <span id="key-s" class="hud-key">S</span>
-        <span id="key-d" class="hud-key">D</span>
-        <span id="key-q" class="hud-key" title="Fly Down">Q</span>
-        <span id="key-e" class="hud-key" title="Fly Up">E</span>
-        <span id="key-shift" class="hud-key" style="padding: 0 5px;" title="Sprint">Shift</span>
-      </div>
-      <div style="font-size: 0.7rem; color: var(--text-dim); line-height: 1.5;">
-        Left-Drag &bull; Orbit View<br>
-        Right-Drag &bull; Pan Lateral<br>
-        Scroll Wheel &bull; Zoom / Dolly
-      </div>
+    <!-- Bottom-Right Compact Key Feedback -->
+    <div class="viewer-hud-controls viewer-hud-layer studio-glass" aria-hidden="true">
+      <span id="key-w" class="key-cap">W</span>
+      <span id="key-a" class="key-cap">A</span>
+      <span id="key-s" class="key-cap">S</span>
+      <span id="key-d" class="key-cap">D</span>
+      <span id="key-q" class="key-cap">Q</span>
+      <span id="key-e" class="key-cap">E</span>
+      <span id="key-shift" class="key-cap">Shift</span>
     </div>
 
-    <!-- Loading State Overlay -->
-    <div id="viewer-loading" class="viewer-loading">
-      <div class="loading-spinner"></div>
-      <div class="loading-text">Initializing 3D Spatial Twin</div>
-      <div class="loading-progress-bar">
-        <div id="loading-progress-fill" class="loading-progress-fill"></div>
-      </div>
-      <div id="loading-status-detail" class="loading-status-detail">Connecting to scene stream…</div>
+    <!-- Auto-Fading Controls Micro-Hint -->
+    <div id="controls-micro-hint" class="controls-micro-hint viewer-hud-layer studio-glass" role="status">
+      <span>Drag to Orbit · WASD to Walk · Shift to Sprint · H to Hide HUD</span>
+      <button id="btn-dismiss-hint" type="button" class="hint-close-btn" aria-label="Dismiss navigation hint">&times;</button>
     </div>
 
-    <!-- Error State Overlay -->
-    <div id="viewer-error" class="viewer-error" style="display: none;">
-      <div class="error-card">
-        <div class="error-icon">⚠️</div>
-        <div class="error-title">Unable to Load 3D Scene</div>
-        <div id="error-description-text" class="error-description">
-          The 3D Gaussian Splat model could not be loaded into the WebGL2 context.
+    <!-- Whisper-Subtle Restore Button When Zen Mode Active -->
+    <button id="btn-exit-zen" type="button" class="zen-restore-btn studio-glass">
+      Show HUD (H)
+    </button>
+
+    <!-- 4. Collapsible Viewer Upload Glass Modal -->
+    <div id="viewer-upload-modal" class="viewer-upload-modal modal-hidden" role="dialog" aria-label="Load Scene or Video">
+      <div class="modal-header">
+        <h3>Load Scene Asset or Video</h3>
+        <button id="btn-close-viewer-upload" type="button" class="hud-pill-btn hud-icon-btn" aria-label="Close upload drawer">&times;</button>
+      </div>
+      <div id="viewer-dropzone" class="viewer-dropzone-compact" role="button" tabindex="0">
+        <input type="file" id="viewer-file-input" accept=".mp4,.mov,.avi,.mkv,.zip,.splat,.ksplat,.ply,video/*" style="display: none;">
+        <strong>Drop .zip, .ply, .ksplat, .splat, or video</strong>
+        <p>Instant browser load for splat files, or pipeline upload for captures.</p>
+        <button id="btn-viewer-browse-file" type="button" class="btn btn-secondary btn-sm">Browse File</button>
+      </div>
+      <div id="viewer-upload-status" class="viewer-upload-status" style="display: none;">
+        <div class="progress-bar-track" style="margin-bottom: 0;">
+          <div id="viewer-upload-progress-bar" class="progress-bar-active"></div>
         </div>
-        <div style="display: flex; gap: 12px; justify-content: center;">
-          <button id="error-btn-retry" class="btn-primary">
-            Retry Loading
-          </button>
-          <button id="error-btn-back" class="btn-secondary">
-            Back to Overview
-          </button>
+        <div id="viewer-upload-stage" class="viewer-upload-stage tabular-nums">Preparing upload…</div>
+      </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="viewer-loading" class="viewer-loading">
+      <div class="loading-box">
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="loading-title">Initializing Spatial Twin</div>
+        <div id="loading-status-detail" class="loading-sub tabular-nums">Connecting to scene stream…</div>
+        <div class="loading-bar">
+          <div id="loading-progress-fill" class="loading-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Overlay -->
+    <div id="viewer-error" class="viewer-error" style="display: none;">
+      <div class="error-box">
+        <h2>Unable to Load 3D Scene</h2>
+        <p id="error-description-text">
+          The 3D Gaussian Splat model could not be loaded into the WebGL2 context.
+        </p>
+        <div class="error-actions">
+          <button id="error-btn-retry" class="btn btn-primary btn-sm" type="button">Retry Loading</button>
+          <button id="error-btn-back" class="btn btn-secondary btn-sm" type="button">Back to Studio</button>
         </div>
       </div>
     </div>
@@ -385,11 +448,16 @@
     let activeCacheBust = null;
     let hqScenePath = null;
     let hqSceneFormat = null;
+    let navMode = 'orbit';
+    let hintTimeoutId = null;
 
     const landingView = document.getElementById('landing-view');
     const viewerView = document.getElementById('viewer-view');
     const sceneLabel = document.getElementById('viewer-scene-label');
+    const statusDot = document.getElementById('viewer-status-dot');
     const qualityBadge = document.getElementById('viewer-quality-badge');
+    const qualityPopoverGrid = document.getElementById('quality-popover-grid');
+    const qualityPopoverNote = document.getElementById('quality-popover-note');
     const qualitySwitch = document.getElementById('quality-switch');
     const btnQualitySplat = document.getElementById('btn-quality-splat');
     const btnQualityHq = document.getElementById('btn-quality-hq');
@@ -398,12 +466,100 @@
     const poiSelect = document.getElementById('poi-select');
     const btnCollisionToggle = document.getElementById('btn-collision-toggle');
     const btnGlideToggle = document.getElementById('btn-glide-toggle');
+    const tourBtnLabel = document.getElementById('tour-btn-label');
+    const tourProgressFill = document.getElementById('tour-progress-fill');
+    const btnModeOrbit = document.getElementById('btn-mode-orbit');
+    const btnModeWalk = document.getElementById('btn-mode-walk');
+    const btnResetCamera = document.getElementById('btn-reset-camera');
+    const btnZenMode = document.getElementById('btn-zen-mode');
+    const btnExitZen = document.getElementById('btn-exit-zen');
+    const microHint = document.getElementById('controls-micro-hint');
+    const btnDismissHint = document.getElementById('btn-dismiss-hint');
+
+    const viewerUploadModal = document.getElementById('viewer-upload-modal');
+    const btnViewerUpload = document.getElementById('btn-viewer-upload');
+    const btnCloseViewerUpload = document.getElementById('btn-close-viewer-upload');
+    const viewerDropzone = document.getElementById('viewer-dropzone');
+    const viewerFileInput = document.getElementById('viewer-file-input');
+    const btnViewerBrowse = document.getElementById('btn-viewer-browse-file');
+    const viewerUploadStatus = document.getElementById('viewer-upload-status');
+    const viewerUploadBar = document.getElementById('viewer-upload-progress-bar');
+    const viewerUploadStage = document.getElementById('viewer-upload-stage');
+
     const recentJobsPanel = document.getElementById('recent-jobs-panel');
     const recentJobsList = document.getElementById('recent-jobs-list');
     const recentJobsCount = document.getElementById('recent-jobs-count');
 
     let collisionEnabled = true;
     let availablePois = [];
+
+    function dismissMicroHint() {
+      if (hintTimeoutId) {
+        clearTimeout(hintTimeoutId);
+        hintTimeoutId = null;
+      }
+      microHint?.classList.add('hint-dismissed');
+    }
+
+    function armMicroHint() {
+      if (!microHint) return;
+      if (hintTimeoutId) clearTimeout(hintTimeoutId);
+      microHint.classList.remove('hint-dismissed');
+      hintTimeoutId = setTimeout(dismissMicroHint, 6000);
+    }
+
+    btnDismissHint?.addEventListener('click', dismissMicroHint);
+
+    function setStatusDotState(state) {
+      if (!statusDot) return;
+      statusDot.classList.remove('is-loading', 'is-error');
+      if (state === 'loading') statusDot.classList.add('is-loading');
+      else if (state === 'error') statusDot.classList.add('is-error');
+    }
+
+    function setNavigationModeUI(mode) {
+      navMode = mode === 'walk' ? 'walk' : 'orbit';
+      btnModeOrbit?.classList.toggle('active', navMode === 'orbit');
+      btnModeWalk?.classList.toggle('active', navMode === 'walk');
+      viewerInstance?.setNavigationMode?.(navMode);
+    }
+
+    btnModeOrbit?.addEventListener('click', () => setNavigationModeUI('orbit'));
+    btnModeWalk?.addEventListener('click', () => setNavigationModeUI('walk'));
+    btnResetCamera?.addEventListener('click', () => {
+      viewerInstance?.resetToOverview?.();
+      btnResetCamera.blur();
+    });
+
+    function toggleZenMode(force) {
+      const next = typeof force === 'boolean' ? force : !viewerView.classList.contains('hud-zen');
+      viewerView.classList.toggle('hud-zen', next);
+      btnZenMode?.classList.toggle('active', next);
+      if (next) closeViewerUploadModal();
+    }
+
+    btnZenMode?.addEventListener('click', () => {
+      toggleZenMode();
+      btnZenMode.blur();
+    });
+    btnExitZen?.addEventListener('click', () => toggleZenMode(false));
+
+    function openViewerUploadModal() {
+      viewerUploadModal?.classList.remove('modal-hidden');
+    }
+
+    function closeViewerUploadModal() {
+      viewerUploadModal?.classList.add('modal-hidden');
+    }
+
+    btnViewerUpload?.addEventListener('click', () => {
+      if (viewerUploadModal?.classList.contains('modal-hidden')) {
+        openViewerUploadModal();
+      } else {
+        closeViewerUploadModal();
+      }
+    });
+    btnCloseViewerUpload?.addEventListener('click', closeViewerUploadModal);
 
     function renderPoiOptions(filterText = '') {
       if (!poiSelect || !poiJumpGroup) return;
@@ -430,13 +586,14 @@
       btnCollisionToggle.textContent = collisionEnabled ? 'Nav Guard: ON' : 'Nav Guard: OFF';
       btnCollisionToggle.title = hasNavGrid
         ? 'Toggle 2D NavMesh wall & bounds guard'
-        : 'Nav Guard active (no nav_data.json obstacle grid for this scene — free flight)';
+        : 'Nav Guard active (free bounds flight when no occupancy grid is present)';
     }
 
     btnCollisionToggle?.addEventListener('click', () => {
       collisionEnabled = !collisionEnabled;
       viewerInstance?.setCollisionEnabled(collisionEnabled);
       syncCollisionButton(Boolean(viewerInstance?.navData?.occupancy_grid));
+      btnCollisionToggle.blur();
     });
 
     poiSearch?.addEventListener('input', () => {
@@ -446,19 +603,21 @@
     poiSearch?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && poiSelect?.value) {
         viewerInstance?.jumpToPoi(poiSelect.value);
+        poiSearch.blur();
       }
     });
 
     poiSelect?.addEventListener('change', () => {
       if (poiSelect.value) {
         viewerInstance?.jumpToPoi(poiSelect.value);
+        poiSelect.blur();
       }
     });
 
     async function loadRecentJobs() {
       if (!recentJobsPanel || !recentJobsList) return;
       try {
-        const res = await fetch('/api/jobs?t=' + Date.now());
+        const res = await fetch('/api/jobs');
         if (!res.ok) {
           recentJobsPanel.style.display = 'none';
           return;
@@ -490,7 +649,7 @@
           if (job.status === 'completed') {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'btn-secondary recent-job-open';
+            btn.className = 'btn btn-secondary btn-sm';
             btn.textContent = 'Load';
             btn.addEventListener('click', async () => {
               btn.disabled = true;
@@ -543,22 +702,39 @@
           return;
         }
         const q = await res.json();
-        const psnrText = q.val_metrics?.psnr ? ` • ${Number(q.val_metrics.psnr).toFixed(1)} dB` : '';
-        const covText = q.coverage_completeness_pct != null ? ` • ${q.coverage_completeness_pct}% Cov` : '';
-        qualityBadge.textContent = `${q.quality_grade} • ${q.registration_pct ?? '?'}% Reg${covText}${psnrText}`;
-        const tooltipLines = [];
-        if (q.coverage_completeness_pct != null) {
-          const svPct = q.single_view_fraction != null ? ` | Single-view: ${(q.single_view_fraction * 100).toFixed(1)}%` : '';
-          tooltipLines.push(`Surface Coverage: ${q.coverage_completeness_pct}%${svPct}`);
+        const covNum = q.coverage_completeness_pct != null ? Number(q.coverage_completeness_pct) : null;
+        const badgeCov = covNum !== null ? `${covNum.toFixed(0)}%` : `${q.registration_pct ?? '?'}%`;
+        qualityBadge.textContent = `${q.quality_grade || 'QA'} · ${badgeCov}`;
+        qualityBadge.classList.remove('badge-good', 'badge-warn');
+        qualityBadge.classList.add((covNum === null || covNum >= 75) ? 'badge-good' : 'badge-warn');
+
+        if (qualityPopoverGrid) {
+          const rows = [
+            ['Quality Grade', q.quality_grade ?? '—'],
+            ['Frame Registration', q.registration_pct != null ? `${q.registration_pct}%` : '—'],
+            ['Surface Coverage', covNum != null ? `${covNum}%` : '—'],
+            ['Single-View Areas', q.single_view_fraction != null ? `${(q.single_view_fraction * 100).toFixed(1)}%` : '—'],
+            ['Validation PSNR', q.val_metrics?.psnr ? `${Number(q.val_metrics.psnr).toFixed(1)} dB` : '—'],
+          ];
+          qualityPopoverGrid.innerHTML = rows
+            .map(([k, v]) => `<span>${k}</span><strong>${v}</strong>`)
+            .join('');
         }
-        if (Array.isArray(q.weak_regions) && q.weak_regions.length) {
-          tooltipLines.push(`Weak zones: ${q.weak_regions.join(', ')}`);
+
+        if (qualityPopoverNote) {
+          const notes = [];
+          if (Array.isArray(q.weak_regions) && q.weak_regions.length) {
+            notes.push(`Weak regions: ${q.weak_regions.join(', ')}`);
+          }
+          if (Array.isArray(q.warnings) && q.warnings.length) {
+            notes.push(q.warnings.join(' · '));
+          }
+          qualityPopoverNote.textContent = notes.length
+            ? notes.join(' ')
+            : 'All camera orbits and depth priors passed geometric verification.';
         }
-        if (Array.isArray(q.warnings) && q.warnings.length) {
-          tooltipLines.push(...q.warnings);
-        }
-        qualityBadge.title = tooltipLines.length ? tooltipLines.join('\n') : 'Reconstruction quality verified';
-        qualityBadge.style.display = 'inline-block';
+
+        qualityBadge.style.display = 'inline-flex';
       } catch (_) {
         qualityBadge.style.display = 'none';
       }
@@ -569,7 +745,6 @@
       hqScenePath = null;
       hqSceneFormat = null;
 
-      // Phase H: Prioritize lossless Studio Master SH3 .ply -> progressive .ksplat -> Lite Preview .splat
       try {
         const pl = await fetch('./scene.ply', { method: 'HEAD' });
         if (pl.ok) {
@@ -597,7 +772,10 @@
         qualitySwitch.style.display = hqScenePath && !activeBlobUrl ? 'inline-flex' : 'none';
       }
       if (btnQualityHq && hqScenePath) {
-        btnQualityHq.textContent = hqScenePath.endsWith('.ksplat') ? 'Studio Master (.ksplat SH3)' : 'Studio Master (.ply SH3)';
+        btnQualityHq.textContent = 'Studio Master';
+        btnQualityHq.title = hqScenePath.endsWith('.ksplat')
+          ? 'Studio Master (.ksplat SH3)'
+          : 'Studio Master (.ply SH3)';
       }
       syncQualityButtons();
     }
@@ -621,6 +799,10 @@
 
       landingView.classList.add('view-hidden');
       viewerView.classList.remove('view-hidden');
+      toggleZenMode(false);
+      closeViewerUploadModal();
+      setStatusDotState('loading');
+      armMicroHint();
       window.scrollTo(0, 0);
       syncQualityButtons();
 
@@ -635,14 +817,28 @@
         camerasPath: activeBlobUrl ? null : './cameras.json',
         navPath: activeBlobUrl ? null : './nav_data.json',
         collisionEnabled,
+        navMode,
         cacheBust: activeCacheBust,
         initialPose: preservedPose,
+        onInteraction: dismissMicroHint,
         onGlideChange: (gliding) => {
           if (!btnGlideToggle) return;
           btnGlideToggle.classList.toggle('active', gliding);
-          btnGlideToggle.textContent = gliding ? 'Walkthrough Tour: ON' : 'Walkthrough Tour: OFF';
+          if (tourBtnLabel) {
+            tourBtnLabel.textContent = gliding ? 'Walkthrough Tour: ON' : 'Walkthrough Tour: OFF';
+          }
+          if (!gliding && tourProgressFill) {
+            tourProgressFill.style.width = '0%';
+          }
+        },
+        onGlideProgress: (frac) => {
+          if (tourProgressFill) {
+            tourProgressFill.style.width = `${Math.max(0, Math.min(100, frac * 100)).toFixed(1)}%`;
+          }
         },
         onLoaded: ({ splatCount, isHighDetailSH, pois, hasNavGrid, hasCameraPath }) => {
+          setStatusDotState('ready');
+          closeViewerUploadModal();
           if (sceneLabel) {
             const countText = splatCount ? ` (${splatCount.toLocaleString()} Gaussians${isHighDetailSH ? ', SH3' : ''})` : '';
             sceneLabel.textContent = `Namma Space Spatial Twin${countText}`;
@@ -654,7 +850,7 @@
           if (btnGlideToggle) {
             btnGlideToggle.style.display = hasCameraPath ? 'inline-flex' : 'none';
             btnGlideToggle.classList.remove('active');
-            btnGlideToggle.textContent = 'Walkthrough Tour: OFF';
+            if (tourBtnLabel) tourBtnLabel.textContent = 'Walkthrough Tour: OFF';
           }
         },
       });
@@ -662,6 +858,8 @@
     }
 
     async function showLanding() {
+      dismissMicroHint();
+      closeViewerUploadModal();
       viewerView.classList.add('view-hidden');
       landingView.classList.remove('view-hidden');
       if (viewerInstance) {
@@ -670,13 +868,13 @@
       }
     }
 
-    // Attach Event Listeners
     document.getElementById('nav-btn-launch')?.addEventListener('click', () => showViewer());
     document.getElementById('hero-btn-launch')?.addEventListener('click', () => showViewer());
     document.getElementById('preview-btn-play')?.addEventListener('click', () => showViewer());
     document.getElementById('viewer-btn-back')?.addEventListener('click', showLanding);
     document.getElementById('error-btn-back')?.addEventListener('click', showLanding);
     document.getElementById('error-btn-retry')?.addEventListener('click', () => {
+      setStatusDotState('loading');
       if (viewerInstance) viewerInstance.load();
     });
 
@@ -692,9 +890,10 @@
     });
     btnGlideToggle?.addEventListener('click', () => {
       viewerInstance?.toggleGlide?.();
+      btnGlideToggle.blur();
     });
 
-    // ── Autonomous Video Upload & Reconstruction Engine ───────────────────────
+    // ── Autonomous Video / Asset Upload & Reconstruction Engine ───────────────
     const dropzone = document.getElementById('upload-dropzone');
     const fileInput = document.getElementById('video-file-input');
     const btnBrowse = document.getElementById('btn-browse-file');
@@ -705,37 +904,51 @@
     const progressPct = document.getElementById('progress-pct-badge');
     const statusText = document.getElementById('reconstruction-status-text');
 
-    const triggerUploadBtn = document.getElementById('hero-btn-upload-trigger');
-    triggerUploadBtn?.addEventListener('click', () => {
+    document.getElementById('hero-btn-upload-trigger')?.addEventListener('click', () => {
       document.getElementById('upload-portal-card')?.scrollIntoView({ behavior: 'smooth' });
-      fileInput.click();
+      fileInput?.click();
     });
 
     btnBrowse?.addEventListener('click', (e) => {
       e.stopPropagation();
-      fileInput.click();
+      fileInput?.click();
     });
+    dropzone?.addEventListener('click', () => fileInput?.click());
 
-    dropzone?.addEventListener('click', () => fileInput.click());
+    btnViewerBrowse?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      viewerFileInput?.click();
+    });
+    viewerDropzone?.addEventListener('click', () => viewerFileInput?.click());
 
-    ['dragenter', 'dragover'].forEach(ev => {
-      dropzone?.addEventListener(ev, (e) => {
-        e.preventDefault();
-        dropzone.classList.add('dragover');
+    function bindDropEvents(zone) {
+      if (!zone) return;
+      ['dragenter', 'dragover'].forEach((ev) => {
+        zone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          zone.classList.add('drag-over');
+        });
       });
-    });
-
-    ['dragleave', 'drop'].forEach(ev => {
-      dropzone?.addEventListener(ev, (e) => {
-        e.preventDefault();
-        dropzone.classList.remove('dragover');
+      ['dragleave', 'drop'].forEach((ev) => {
+        zone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          zone.classList.remove('drag-over');
+        });
       });
-    });
+      zone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer?.files;
+        if (files && files.length > 0) {
+          handleFileUpload(files[0]);
+        }
+      });
+    }
 
-    dropzone?.addEventListener('drop', (e) => {
-      const files = e.dataTransfer?.files;
-      if (files && files.length > 0) {
-        handleFileUpload(files[0]);
+    bindDropEvents(dropzone);
+    bindDropEvents(viewerDropzone);
+
+    viewerView?.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        openViewerUploadModal();
       }
     });
 
@@ -747,9 +960,18 @@
       }
     });
 
+    viewerFileInput?.addEventListener('change', () => {
+      if (viewerFileInput.files && viewerFileInput.files.length > 0) {
+        const chosen = viewerFileInput.files[0];
+        viewerFileInput.value = '';
+        handleFileUpload(chosen);
+      }
+    });
+
     function updateStepper(stage, pct) {
-      progressBar.style.width = `${pct}%`;
-      progressPct.textContent = `${pct}%`;
+      if (progressBar) progressBar.style.width = `${pct}%`;
+      if (viewerUploadBar) viewerUploadBar.style.width = `${pct}%`;
+      if (progressPct) progressPct.textContent = `${pct}%`;
 
       const s1 = document.getElementById('step-1');
       const s2 = document.getElementById('step-2');
@@ -759,8 +981,8 @@
       const l2 = document.getElementById('line-2');
       const l3 = document.getElementById('line-3');
 
-      [s1, s2, s3, s4].forEach(s => s?.classList.remove('step-active', 'step-complete'));
-      [l1, l2, l3].forEach(l => l?.classList.remove('line-complete'));
+      [s1, s2, s3, s4].forEach((s) => s?.classList.remove('step-active', 'step-complete'));
+      [l1, l2, l3].forEach((l) => l?.classList.remove('line-complete'));
 
       if (pct < 35) {
         s1?.classList.add('step-active');
@@ -789,24 +1011,33 @@
 
     function resetUploadCard() {
       if (pollInterval) clearInterval(pollInterval);
-      progressCard.style.display = 'none';
-      dropzone.style.display = 'flex';
-      statusText.style.color = '';
+      if (progressCard) progressCard.style.display = 'none';
+      if (dropzone) dropzone.style.display = 'block';
+      if (viewerUploadStatus) viewerUploadStatus.style.display = 'none';
+      if (statusText) statusText.style.color = '';
+      if (viewerUploadStage) viewerUploadStage.style.color = '';
     }
 
     async function handleFileUpload(file) {
       if (!file) return;
       const lowerName = file.name.toLowerCase();
 
-      progressFilename.textContent = file.name;
-      progressFileBadge.textContent = lowerName.endsWith('.zip')
-        ? 'ASSET ZIP'
-        : (lowerName.endsWith('.ply') ? 'PLY SH2' : (lowerName.endsWith('.ksplat') ? 'KSPLAT' : (lowerName.endsWith('.splat') ? 'SPLAT' : 'VIDEO')));
-      dropzone.style.display = 'none';
-      progressCard.style.display = 'block';
-      statusText.style.color = '';
+      if (progressFilename) progressFilename.textContent = file.name;
+      if (progressFileBadge) {
+        progressFileBadge.textContent = lowerName.endsWith('.zip')
+          ? 'ASSET ZIP'
+          : (lowerName.endsWith('.ply') ? 'PLY SH3' : (lowerName.endsWith('.ksplat') ? 'KSPLAT' : (lowerName.endsWith('.splat') ? 'SPLAT' : 'VIDEO')));
+      }
+      if (dropzone) dropzone.style.display = 'none';
+      if (progressCard) progressCard.style.display = 'block';
+      if (viewerUploadStatus) viewerUploadStatus.style.display = 'flex';
+      if (statusText) statusText.style.color = '';
+      if (viewerUploadStage) viewerUploadStage.style.color = '';
+
       updateStepper('uploading', 5);
-      statusText.textContent = `Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`;
+      const initMsg = `Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)…`;
+      if (statusText) statusText.textContent = initMsg;
+      if (viewerUploadStage) viewerUploadStage.textContent = initMsg;
 
       const formData = new FormData();
       formData.append('file', file);
@@ -817,7 +1048,6 @@
           body: formData,
         });
 
-        // Static host fallback: preview .splat / .ksplat / .ply directly in-browser
         if (res.status === 404 || res.status === 405) {
           if (lowerName.endsWith('.splat') || lowerName.endsWith('.ksplat') || lowerName.endsWith('.ply')) {
             if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
@@ -826,11 +1056,13 @@
               ? GaussianSplats3D.SceneFormat.Ply
               : (lowerName.endsWith('.ksplat') ? GaussianSplats3D.SceneFormat.KSplat : GaussianSplats3D.SceneFormat.Splat);
             updateStepper('completed', 100);
-            statusText.textContent = 'Loaded local 3D scene directly in browser! Launching…';
-            setTimeout(() => showViewer({ scenePath: activeBlobUrl, sceneFormat: fmt, cacheBust: null }), 700);
+            const doneMsg = 'Loaded local 3D scene in browser. Opening studio…';
+            if (statusText) statusText.textContent = doneMsg;
+            if (viewerUploadStage) viewerUploadStage.textContent = doneMsg;
+            setTimeout(() => showViewer({ scenePath: activeBlobUrl, sceneFormat: fmt, cacheBust: null }), 450);
             return;
           }
-          throw new Error('Static host mode: video reconstruction requires running "python serve_web.py" locally or Google Colab.');
+          throw new Error('Static host mode: video or .zip server extraction requires "python serve_web.py".');
         }
 
         const data = await res.json();
@@ -851,9 +1083,15 @@
         pollInterval = setInterval(pollPipelineStatus, 800);
       } catch (err) {
         console.error('Upload failed:', err);
-        statusText.innerHTML = `Error: ${err.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn-secondary" style="padding:2px 10px;font-size:0.75rem;">Try Another</button>`;
-        statusText.style.color = 'var(--accent-rose)';
-        document.getElementById('btn-retry-upload')?.addEventListener('click', resetUploadCard);
+        if (statusText) {
+          statusText.innerHTML = `Error: ${err.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn btn-secondary btn-sm">Try Another</button>`;
+          statusText.style.color = 'var(--status-error)';
+          document.getElementById('btn-retry-upload')?.addEventListener('click', resetUploadCard);
+        }
+        if (viewerUploadStage) {
+          viewerUploadStage.textContent = `Error: ${err.message}`;
+          viewerUploadStage.style.color = 'var(--status-error)';
+        }
       }
     }
 
@@ -863,7 +1101,9 @@
         if (!res.ok) return;
 
         const s = await res.json();
-        statusText.textContent = s.message || 'Processing...';
+        const msg = s.message || 'Processing…';
+        if (statusText) statusText.textContent = msg;
+        if (viewerUploadStage) viewerUploadStage.textContent = `${msg} (${s.progress || 0}%)`;
         updateStepper(s.stage, s.progress || 0);
 
         if (s.status === 'completed') {
@@ -878,23 +1118,29 @@
             activeScenePath = './scene.splat';
             activeSceneFormat = null;
           }
-          statusText.textContent = 'Reconstruction Complete! Launching 3D Room Twin…';
+          if (statusText) statusText.textContent = 'Reconstruction Complete. Launching Spatial Twin…';
+          if (viewerUploadStage) viewerUploadStage.textContent = 'Complete. Launching scene…';
           const bust = Date.now();
           setTimeout(() => {
             showViewer({ scenePath: activeScenePath, sceneFormat: activeSceneFormat, cacheBust: bust });
-          }, 900);
+          }, 700);
         } else if (s.status === 'error') {
           clearInterval(pollInterval);
-          statusText.innerHTML = `Error: ${s.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn-secondary" style="padding:2px 10px;font-size:0.75rem;">Reset</button>`;
-          statusText.style.color = 'var(--accent-rose)';
-          document.getElementById('btn-retry-upload')?.addEventListener('click', resetUploadCard);
+          if (statusText) {
+            statusText.innerHTML = `Error: ${s.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn btn-secondary btn-sm">Reset</button>`;
+            statusText.style.color = 'var(--status-error)';
+            document.getElementById('btn-retry-upload')?.addEventListener('click', resetUploadCard);
+          }
+          if (viewerUploadStage) {
+            viewerUploadStage.textContent = `Error: ${s.message}`;
+            viewerUploadStage.style.color = 'var(--status-error)';
+          }
         }
       } catch (e) {
         console.warn('Status poll failed:', e);
       }
     }
 
-    // Fullscreen Toggle
     document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -903,12 +1149,28 @@
       }
     });
 
-    // Handle Escape key to return or exit fullscreen
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !viewerView.classList.contains('view-hidden')) {
-        if (!document.fullscreenElement) {
+      if (viewerView.classList.contains('view-hidden')) return;
+      const tag = e.target && e.target.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if (e.key === 'Escape') {
+        if (viewerUploadModal && !viewerUploadModal.classList.contains('modal-hidden')) {
+          closeViewerUploadModal();
+        } else if (!document.fullscreenElement) {
           showLanding();
         }
+        return;
+      }
+
+      if (inInput) return;
+
+      if (e.code === 'KeyH') {
+        toggleZenMode();
+        dismissMicroHint();
+      } else if (e.code === 'KeyR') {
+        viewerInstance?.resetToOverview?.();
+        dismissMicroHint();
       }
     });
   </script>
