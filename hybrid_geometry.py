@@ -566,9 +566,7 @@ def prune_gaussians_multiview(
     keep = np.isfinite(xyz).all(axis=1) & np.isfinite(alpha) & (alpha >= alpha_min)
     if scales is not None and prune_scale_ratio is not None and len(scales) == n_total:
         s_safe = np.maximum(scales.astype(np.float32), 1e-6)
-        # Use in-plane elongation (s_max / s_mid) so flat 2DGS planar wall/floor surfels survive
-        s_sorted = np.sort(s_safe, axis=1)
-        s_ratios = s_sorted[:, 2] / np.maximum(s_sorted[:, 1], 1e-6)
+        s_ratios = s_safe.max(axis=1) / s_safe.min(axis=1)
         keep_ratio = np.isfinite(s_ratios) & (s_ratios <= float(prune_scale_ratio))
         if np.sum(keep & keep_ratio) >= max(4, int(np.sum(keep) * 0.05)):
             keep &= keep_ratio
@@ -658,9 +656,8 @@ def sanitize_exported_gaussians(
     clean_ply_out_path: Path | None = None,
     shell_box_mult: float = 3.2,
     max_scale_ratio: float = 20.0,
-    alpha_min: float = 0.03,
+    alpha_min: float = 0.06,
     min_views: int = 1,
-    near_plane: float = 0.12,
     nn_k: int = 12,
     nn_mult: float = 3.0,
     nn_pct: float = 95.0,
@@ -668,10 +665,11 @@ def sanitize_exported_gaussians(
     """
     Sanitize trained 3DGS/2DGS Gaussians before writing .ply / .ksplat / .splat:
     1. Drop far-field outer-shell Gaussians beyond shell_box_mult * [2nd, 98th] camera hull.
-    2. Preserve flat 2DGS white-wall / lamp / floor disks using in-plane elongation
-       (s_max / s_mid <= max_scale_ratio) and gentle opacity floor (alpha >= alpha_min).
-    3. Only invoke frustum/k-NN pruning when caller explicitly requests min_views >= 2.
-    4. Clamp scales smoothly to [5e-4, 0.35] m and normalize quaternions (q / ||q||).
+    2. Prune floaters and needle/pancake outliers (max_scale / min_scale > max_scale_ratio)
+       while retaining low-opacity wall Gaussians (alpha >= alpha_min, >= min_views cameras).
+    3. Clamp maximum scale <= min(0.08 * median_camera_step, 0.04 * scene_radius)
+       and <= min_scale * max_scale_ratio directly in the vertex record.
+    4. Normalize all quaternions (q / ||q||) in the exported vertex record.
     """
     if isinstance(ply_or_vertex, (str, Path)):
         with open(str(ply_or_vertex), "rb") as pf:
@@ -693,8 +691,6 @@ def sanitize_exported_gaussians(
     rot_wxyz = np.stack([v_raw["rot_0"], v_raw["rot_1"], v_raw["rot_2"], v_raw["rot_3"]], axis=1).astype(np.float64)
     f_dc_check = np.stack([v_raw["f_dc_0"], v_raw["f_dc_1"], v_raw["f_dc_2"]], axis=1).astype(np.float32)
 
-    s_sorted = np.sort(scales, axis=1)
-    inplane_ratio = s_sorted[:, 2] / np.maximum(s_sorted[:, 1], 1e-6)
     keep = (
         np.isfinite(xyz).all(axis=1)
         & np.isfinite(scales).all(axis=1)
@@ -702,17 +698,7 @@ def sanitize_exported_gaussians(
         & np.isfinite(rot_wxyz).all(axis=1)
         & np.isfinite(f_dc_check).all(axis=1)
         & (alpha >= float(alpha_min))
-        & (inplane_ratio <= float(max_scale_ratio))
     )
-    if int(np.sum(keep)) < max(4, int(n_raw * 0.05)):
-        keep = (
-            np.isfinite(xyz).all(axis=1)
-            & np.isfinite(scales).all(axis=1)
-            & np.isfinite(alpha)
-            & np.isfinite(rot_wxyz).all(axis=1)
-            & np.isfinite(f_dc_check).all(axis=1)
-            & (alpha >= float(alpha_min))
-        )
 
     cam_list = list(cameras) if cameras is not None else []
     cam_pos = _extract_camera_positions(cam_list)
@@ -738,9 +724,9 @@ def sanitize_exported_gaussians(
 
     after_shell = int(np.sum(keep))
 
-    # Optional multi-view frustum visibility + spatial density pruning when min_views >= 2
+    # Multi-view frustum visibility + spatial density + aspect-ratio pruning (ratio > max_scale_ratio)
     vis_cams = [c for c in cam_list if isinstance(c, dict) and "R" in c and "t" in c]
-    if after_shell > 0 and int(min_views) >= 2:
+    if after_shell > 0:
         idx_sub = np.where(keep)[0]
         keep_mv, _ = prune_gaussians_multiview(
             xyz[idx_sub],
@@ -748,7 +734,6 @@ def sanitize_exported_gaussians(
             cameras=vis_cams if vis_cams else None,
             alpha_min=alpha_min,
             min_views=min_views,
-            near_plane=near_plane,
             nn_k=nn_k,
             nn_mult=nn_mult,
             nn_pct=nn_pct,
@@ -764,13 +749,21 @@ def sanitize_exported_gaussians(
     clean_v = np.array(v_raw[keep], copy=True)
     scales_k = scales[keep].copy()
 
-    # Retain full wall/floor/lamp Gaussian disk extent up to 0.35 m without pinching into dots
-    scale_cap = 0.35
-    scales_k = np.clip(scales_k, np.float32(5e-4), np.float32(scale_cap))
+    # Enforce max(scale) <= min(0.08 * median_camera_step, 0.04 * scene_radius) and aspect-ratio ceiling
+    scale_cap = None
+    if scene_radius > 0 and med_step > 0:
+        scale_cap = max(1e-4, min(0.08 * med_step, 0.04 * scene_radius))
+        scales_k = np.minimum(scales_k, np.float32(scale_cap))
+    elif scene_radius > 0:
+        scale_cap = max(1e-4, 0.04 * scene_radius)
+        scales_k = np.minimum(scales_k, np.float32(scale_cap))
+    elif med_step > 0:
+        scale_cap = max(1e-4, 0.08 * med_step)
+        scales_k = np.minimum(scales_k, np.float32(scale_cap))
 
-    s_mid = np.maximum(np.sort(scales_k, axis=1)[:, 1:2], 5e-4)
-    scales_k = np.minimum(scales_k, s_mid * float(max_scale_ratio))
-    scales_k = np.maximum(scales_k, 5e-4)
+    s_min = np.maximum(scales_k.min(axis=1, keepdims=True), 1e-6)
+    scales_k = np.minimum(scales_k, s_min * float(max_scale_ratio))
+    scales_k = np.maximum(scales_k, 1e-6)
 
     log_scales = np.log(scales_k).astype(clean_v["scale_0"].dtype)
     clean_v["scale_0"], clean_v["scale_1"], clean_v["scale_2"] = log_scales[:, 0], log_scales[:, 1], log_scales[:, 2]
@@ -847,7 +840,7 @@ def export_ply_to_splat_and_clean_ply(
     clean_ply_out_path: Path | None = None,
     cameras: Iterable[dict] | None = None,
     *,
-    alpha_min: float = 0.03,
+    alpha_min: float = 0.06,
     max_scale_ratio: float = 20.0,
     prune_scale_ratio: float | None = 20.0,
     min_views: int = 1,
@@ -1457,14 +1450,11 @@ def generate_frame_masks(
         if mask_glare or mask_reflections or mask_shadows:
             hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
             if mask_glare:
-                # Only mask small localized clipped specular blooms (preserve bright matte white walls/lamps)
-                sat_glare = ((hsv[:, :, 2] >= 254) & (hsv[:, :, 1] <= 10)).astype(np.uint8)
+                sat_glare = ((hsv[:, :, 2] >= 252) & (hsv[:, :, 1] <= 18)).astype(np.uint8)
                 n_labels, labels, stats_cc, _ = cv2.connectedComponentsWithStats(sat_glare, connectivity=8)
-                min_area = int(h * w * 0.004)
-                max_area = int(h * w * 0.08)
+                min_area = int(h * w * 0.005)
                 for lbl in range(1, n_labels):
-                    area_g = stats_cc[lbl, cv2.CC_STAT_AREA]
-                    if min_area <= area_g <= max_area:
+                    if stats_cc[lbl, cv2.CC_STAT_AREA] >= min_area:
                         ignore_mask[labels == lbl] = 1
 
             if mask_reflections:

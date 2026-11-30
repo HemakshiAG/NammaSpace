@@ -452,13 +452,13 @@ class NammaSpaceHandler(http.server.SimpleHTTPRequestHandler):
                         elif dst_name == "cameras.json":
                             extracted_cameras = True
 
-                # Prefer fastest interactive stream first while keeping Studio Master (.ply) available via switch
-                if "scene.ksplat" in extracted_scenes:
-                    extracted_scene = "scene.ksplat"
-                elif "scene.splat" in extracted_scenes:
-                    extracted_scene = "scene.splat"
-                else:
+                # Prefer full-precision Studio Master (.ply/.ksplat) when present, falling back to Lite .splat
+                if "scene.ply" in extracted_scenes:
                     extracted_scene = "scene.ply"
+                elif "scene.ksplat" in extracted_scenes:
+                    extracted_scene = "scene.ksplat"
+                else:
+                    extracted_scene = "scene.splat"
 
                 saved = _snapshot_web_assets_for_job(job_id)
                 details = {"scene": extracted_scene, "cameras": extracted_cameras, "saved_assets": saved}
