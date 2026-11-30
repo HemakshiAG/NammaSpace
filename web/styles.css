@@ -1005,6 +1005,121 @@ select {
   color: var(--status-error);
 }
 
+/* ── End-to-End Kaggle Reconstruction Guide Section ───────────────────────── */
+
+.raw-link-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: var(--bg-espresso);
+  border: 1px solid var(--border-medium);
+  flex-wrap: wrap;
+}
+
+.raw-link-meta {
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.raw-link-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--status-ready);
+  margin-bottom: 6px;
+}
+
+.raw-link-code {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-primary);
+  background: rgba(13, 15, 18, 0.56);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  padding: 8px 11px;
+  word-break: break-all;
+}
+
+.raw-link-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.e2e-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.e2e-card {
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--bg-espresso);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-hairline);
+  transition: border-color var(--duration-studio) var(--ease-studio);
+}
+
+.e2e-card:hover {
+  border-color: var(--border-medium);
+}
+
+.e2e-card p {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  line-height: 1.58;
+}
+
+.e2e-card code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-primary);
+  background: rgba(232, 223, 209, 0.08);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.e2e-bundle-strip {
+  margin-top: 16px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(13, 15, 18, 0.48);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.e2e-bundle-strip strong {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.e2e-bundle-strip code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-primary);
+  background: rgba(232, 223, 209, 0.08);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
  * 2. FULLSCREEN SPATIAL VIEWER (92%+ UNOBSTRUCTED CANVAS)
  * ═══════════════════════════════════════════════════════════════════════════ */
@@ -1662,6 +1777,10 @@ select {
   .cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .e2e-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
@@ -1692,7 +1811,8 @@ select {
 
 @media (max-width: 720px) {
   .sop-grid,
-  .sop-callout-row {
+  .sop-callout-row,
+  .e2e-grid {
     grid-template-columns: 1fr;
   }
 }

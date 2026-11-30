@@ -1,5 +1,131 @@
 [
   {
+    "job_id": "job_1796068035_d039f2",
+    "filename": "namma_space_assets_best3.zip",
+    "type": "zip",
+    "size_mb": 110.09,
+    "status": "completed",
+    "created_at": 1796068035,
+    "completed_at": 1796068036,
+    "details": {
+      "scene": "scene.ply",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
+    "job_id": "job_1796067379_033c08",
+    "filename": "namma_space_assets_clean3.zip",
+    "type": "zip",
+    "size_mb": 95.38,
+    "status": "completed",
+    "created_at": 1796067379,
+    "completed_at": 1796067380,
+    "details": {
+      "scene": "scene.ply",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
+    "job_id": "job_1796066769_4e1b39",
+    "filename": "namma_space_assets_full3.zip",
+    "type": "zip",
+    "size_mb": 125.05,
+    "status": "completed",
+    "created_at": 1796066769,
+    "completed_at": 1796066770,
+    "details": {
+      "scene": "scene.ply",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
+    "job_id": "job_1796065775_b85dfb",
+    "filename": "namma_space_assets3.zip",
+    "type": "zip",
+    "size_mb": 72.73,
+    "status": "completed",
+    "created_at": 1796065775,
+    "completed_at": 1796065775,
+    "details": {
+      "scene": "scene.ply",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
+    "job_id": "job_1796056548_4bac20",
+    "filename": "namma_space_assets2.zip",
+    "type": "zip",
+    "size_mb": 148.9,
+    "status": "completed",
+    "created_at": 1796056548,
+    "completed_at": 1796056550,
+    "details": {
+      "scene": "scene.ply",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
+    "job_id": "job_1796045786_e64cdf",
+    "filename": "namma_space_assets (1).zip",
+    "type": "zip",
+    "size_mb": 140.13,
+    "status": "completed",
+    "created_at": 1796045786,
+    "completed_at": 1796045787,
+    "details": {
+      "scene": "scene.ply",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
     "job_id": "job_1796001194_3f4cdc",
     "filename": "namma_space_assets.zip",
     "type": "zip",

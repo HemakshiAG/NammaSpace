@@ -1,0 +1,17 @@
+# Exclude local-only large binaries, uploaded archives, and caches from Vercel deploys
+# while keeping web/scene.splat, web/cameras.json, web/nav_data.json, and web/quality_report.json
+web/*.zip
+web/scene.ply
+web/namma_space_assets/
+web/*.bak
+web/*.prev
+uploads/
+submission_bundle/
+data/
+outputs/
+*_splat/
+colmap_workspace/
+roomsplat/
+.venv/
+__pycache__/
+

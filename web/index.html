@@ -45,6 +45,7 @@
           <a href="#upload-portal-card">Upload Asset</a>
           <a href="#workflow">Pipeline</a>
           <a href="#capture-guide">Capture Guide</a>
+          <a href="#e2e-workflow">Kaggle Guide</a>
           <a href="#specs">Architecture</a>
         </nav>
 
@@ -104,7 +105,7 @@
           <div class="preview-frame">
             <div class="preview-grid" aria-hidden="true"></div>
             <div class="preview-badge-top">
-              <span>NAMMASPACE // SPATIAL STUDIO</span>
+              <span id="preview-preloaded-pill">PRELOADED JUDGE TWIN</span>
               <span class="tabular-nums">WEBGL2 · ACES</span>
             </div>
             <div class="preview-center">
@@ -112,12 +113,12 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
                 Enter Interactive Twin
               </button>
-              <span class="preview-caption">Orbit · 6-DOF WASD Walk · Waypoint Tour</span>
+              <span id="preview-caption" class="preview-caption">Orbit · 6-DOF WASD Walk · Waypoint Tour</span>
             </div>
           </div>
           <div class="preview-footer tabular-nums">
-            <span>Studio .ply/.ksplat &amp; Lite .splat</span>
-            <span>WebGL2 Ready</span>
+            <span id="preview-footer-meta">Studio .ply/.ksplat &amp; Lite .splat</span>
+            <span>Preloaded Demo Ready</span>
           </div>
         </div>
       </section>
@@ -273,6 +274,75 @@
             <strong>Avoid This</strong>
             Fast wrist turns (rolling-shutter smear), standing still and spinning in place, mixed video + still photos, dim corners, or stopping before returning to the start wall.
           </div>
+        </div>
+      </section>
+
+      <!-- End-to-End Kaggle Reconstruction & Deployment Workflow -->
+      <section id="e2e-workflow" class="section">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">End-to-End Execution Manual</div>
+            <h2 class="section-title">How to Reconstruct on Kaggle &amp; Load Your Twin</h2>
+          </div>
+          <span class="upload-formats-chip">Kaggle GPU T4 x2 / P100 · ~20–35 min · Zero Local GPU</span>
+        </div>
+
+        <div class="raw-link-banner">
+          <div class="raw-link-meta">
+            <span class="raw-link-label">Raw GitHub Notebook URL (File -> Import Notebook -> Link in Kaggle)</span>
+            <code id="raw-notebook-url" class="raw-link-code">https://raw.githubusercontent.com/HemakshiAG/NammaSpace/main/notebooks/NammaSpace_Reconstruction_Colab.ipynb</code>
+          </div>
+          <div class="raw-link-actions">
+            <button id="btn-copy-raw-nb" class="btn btn-primary btn-sm" type="button">Copy Raw Link</button>
+            <a class="btn btn-secondary btn-sm" href="https://raw.githubusercontent.com/HemakshiAG/NammaSpace/main/notebooks/NammaSpace_Reconstruction_Colab.ipynb" target="_blank" rel="noopener">Open Raw</a>
+          </div>
+        </div>
+
+        <div class="e2e-grid">
+          <article class="e2e-card">
+            <div class="sop-badge tabular-nums">STEP 01 // VIDEO CAPTURE</div>
+            <h3>Record 2-Lap Closed-Loop Video</h3>
+            <p>Shoot one continuous <code>60–90 s</code> video (<code>1080p/4K 30fps</code>) on your phone's <strong>1x main lens</strong> with <strong>AE/AF locked</strong>. Walk slowly (<code>~0.3 m/s</code>) around the perimeter in <strong>Lap 1</strong> (angled gently down for lower walls + floor) then <strong>Lap 2</strong> (angled gently up for upper walls + ceiling), holding your starting wall for <code>3–5 s</code> at the end.</p>
+          </article>
+
+          <article class="e2e-card">
+            <div class="sop-badge tabular-nums">STEP 02 // IMPORT NOTEBOOK</div>
+            <h3>Paste Raw Link &amp; Enable GPU + Internet</h3>
+            <p>Sign into <strong>kaggle.com</strong> -> <strong>Create -> New Notebook</strong> -> <strong>File -> Import Notebook -> Link</strong>, paste the raw notebook URL above, and click <strong>Import</strong>. In the right <strong>Session Options</strong> panel, set <strong>Accelerator</strong> to <strong>GPU T4 x2</strong> (or <strong>P100</strong>) and switch <strong>Internet -> On</strong>.</p>
+          </article>
+
+          <article class="e2e-card">
+            <div class="sop-badge tabular-nums">STEP 03 // UPLOAD VIDEO</div>
+            <h3>Attach MP4/MOV via Kaggle Input</h3>
+            <p>In Kaggle's right sidebar, open <strong>Input -> Upload -> New Dataset</strong> and upload your <code>.mp4</code>, <code>.mov</code>, <code>.m4v</code>, or <code>.avi</code> walkthrough file. Kaggle mounts it inside <code>/kaggle/input/&lt;dataset&gt;/</code>, which the notebook scans automatically—no path edits required.</p>
+          </article>
+
+          <article class="e2e-card">
+            <div class="sop-badge tabular-nums">STEP 04 // RUN CELL 1 (SETUP)</div>
+            <h3>Build 3DGS, VGGT-1B &amp; Difix Stack</h3>
+            <p>Click <strong>Run</strong> (<code>Shift + Enter</code>) on <strong>Code Cell 1</strong> (the <code>%%bash</code> setup cell). Wait for <code>gsplat</code>, <code>pycolmap</code>, <code>VGGT-1B</code>, and <code>Difix3D+</code> to finish installing and verify every <code>[PASS]</code> GPU tier and CLI check prints before continuing.</p>
+          </article>
+
+          <article class="e2e-card">
+            <div class="sop-badge tabular-nums">STEP 05 // RUN CELL 2 (TRAIN)</div>
+            <h3>Execute Pipeline &amp; Download ZIP</h3>
+            <p>Click <strong>Run</strong> (<code>Shift + Enter</code>) on <strong>Code Cell 2</strong> (1-Click Hybrid Reconstruction). It solves dual-loop SfM + VGGT poses, trains 2DGS SH3 + Difix polish, and saves <code>/kaggle/working/namma_space_assets.zip</code>. Download it from the inline link below the cell or the right <strong>Output</strong> panel.</p>
+          </article>
+
+          <article class="e2e-card">
+            <div class="sop-badge tabular-nums">STEP 06 // UPLOAD TO PORTAL</div>
+            <h3>Inspect Live or Publish for Judges</h3>
+            <p><strong>Instant web preview:</strong> Drop <code>namma_space_assets.zip</code> in the portal above—the browser unpacks it locally with zero upload delay. <strong>Update preloaded demo:</strong> Run <code>python serve_web.py</code>, upload the <code>.zip</code> locally on <code>127.0.0.1:8080</code> (writes into <code>web/</code>), then commit &amp; push <code>web/scene.splat</code>, <code>web/cameras.json</code>, <code>web/nav_data.json</code>, and <code>web/quality_report.json</code>.</p>
+          </article>
+        </div>
+
+        <div class="e2e-bundle-strip">
+          <strong>Inside namma_space_assets.zip:</strong>
+          <code>scene.splat</code>
+          <code>scene.ply</code>
+          <code>cameras.json</code>
+          <code>nav_data.json</code>
+          <code>quality_report.json</code>
         </div>
       </section>
 
@@ -489,13 +559,57 @@
 
     let viewerInstance = null;
     let activeBlobUrl = null;
+    let activeBundleBlobs = null;
+    let liteScenePath = './scene.splat';
     let activeScenePath = './scene.splat';
     let activeSceneFormat = null;
     let activeCacheBust = null;
     let hqScenePath = null;
     let hqSceneFormat = null;
+    let backendAvailableCache = null;
     let navMode = 'orbit';
     let hintTimeoutId = null;
+
+    function revokeBundleBlobs() {
+      if (activeBlobUrl) {
+        try { URL.revokeObjectURL(activeBlobUrl); } catch (_) {}
+        activeBlobUrl = null;
+      }
+      if (activeBundleBlobs) {
+        for (const k of ['ply', 'ksplat', 'splat', 'cameras', 'nav']) {
+          if (activeBundleBlobs[k]) {
+            try { URL.revokeObjectURL(activeBundleBlobs[k]); } catch (_) {}
+          }
+        }
+        activeBundleBlobs = null;
+      }
+    }
+
+    async function detectLocalBackend(force = false) {
+      if (!force && backendAvailableCache !== null) return backendAvailableCache;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
+      try {
+        const res = await fetch('/api/status', {
+          method: 'GET',
+          cache: 'no-store',
+          signal: ctrl?.signal,
+        });
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || !ct.includes('application/json')) {
+          backendAvailableCache = false;
+          return false;
+        }
+        const j = await res.json();
+        backendAvailableCache = Boolean(j && typeof j === 'object' && 'status' in j);
+        return backendAvailableCache;
+      } catch (_) {
+        backendAvailableCache = false;
+        return false;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
 
     const landingView = document.getElementById('landing-view');
     const viewerView = document.getElementById('viewer-view');
@@ -710,10 +824,8 @@
                 if (!act.ok || !actData.success) {
                   throw new Error(actData.error || 'Failed to activate job');
                 }
-                if (activeBlobUrl) {
-                  URL.revokeObjectURL(activeBlobUrl);
-                  activeBlobUrl = null;
-                }
+                revokeBundleBlobs();
+                liteScenePath = './scene.splat';
                 await checkHighDetailAvailability();
                 await loadQualityBadge();
                 showViewer({
@@ -739,8 +851,53 @@
     }
     loadRecentJobs();
 
+    function applyQualityReport(q) {
+      if (!qualityBadge || !q || typeof q !== 'object') {
+        if (qualityBadge) qualityBadge.style.display = 'none';
+        return;
+      }
+      const covNum = q.coverage_completeness_pct != null ? Number(q.coverage_completeness_pct) : null;
+      const badgeCov = covNum !== null ? `${covNum.toFixed(0)}%` : `${q.registration_pct ?? '?'}%`;
+      qualityBadge.textContent = `${q.quality_grade || 'QA'} · ${badgeCov}`;
+      qualityBadge.classList.remove('badge-good', 'badge-warn');
+      qualityBadge.classList.add((covNum === null || covNum >= 75) ? 'badge-good' : 'badge-warn');
+
+      if (qualityPopoverGrid) {
+        const rows = [
+          ['Quality Grade', q.quality_grade ?? '—'],
+          ['Pipeline Origin', q.gpu_tier?.gpu_name || q.pipeline_mode || '—'],
+          ['Frame Registration', q.registration_pct != null ? `${q.registration_pct}%` : '—'],
+          ['Surface Coverage', covNum != null ? `${covNum}%` : '—'],
+          ['Single-View Areas', q.single_view_fraction != null ? `${(q.single_view_fraction * 100).toFixed(1)}%` : '—'],
+          ['Validation PSNR', q.val_metrics?.psnr ? `${Number(q.val_metrics.psnr).toFixed(1)} dB` : '—'],
+        ];
+        qualityPopoverGrid.innerHTML = rows
+          .map(([k, v]) => `<span>${k}</span><strong>${v}</strong>`)
+          .join('');
+      }
+
+      if (qualityPopoverNote) {
+        const notes = [];
+        if (Array.isArray(q.weak_regions) && q.weak_regions.length) {
+          notes.push(`Weak regions: ${q.weak_regions.join(', ')}`);
+        }
+        if (Array.isArray(q.warnings) && q.warnings.length) {
+          notes.push(q.warnings.join(' · '));
+        }
+        qualityPopoverNote.textContent = notes.length
+          ? notes.join(' ')
+          : 'All camera orbits and depth priors passed geometric verification.';
+      }
+
+      qualityBadge.style.display = 'inline-flex';
+    }
+
     async function loadQualityBadge() {
       if (!qualityBadge) return;
+      if (activeBundleBlobs?.qualityData) {
+        applyQualityReport(activeBundleBlobs.qualityData);
+        return;
+      }
       try {
         const res = await fetch('./quality_report.json?t=' + Date.now());
         if (!res.ok) {
@@ -748,48 +905,86 @@
           return;
         }
         const q = await res.json();
-        const covNum = q.coverage_completeness_pct != null ? Number(q.coverage_completeness_pct) : null;
-        const badgeCov = covNum !== null ? `${covNum.toFixed(0)}%` : `${q.registration_pct ?? '?'}%`;
-        qualityBadge.textContent = `${q.quality_grade || 'QA'} · ${badgeCov}`;
-        qualityBadge.classList.remove('badge-good', 'badge-warn');
-        qualityBadge.classList.add((covNum === null || covNum >= 75) ? 'badge-good' : 'badge-warn');
-
-        if (qualityPopoverGrid) {
-          const rows = [
-            ['Quality Grade', q.quality_grade ?? '—'],
-            ['Frame Registration', q.registration_pct != null ? `${q.registration_pct}%` : '—'],
-            ['Surface Coverage', covNum != null ? `${covNum}%` : '—'],
-            ['Single-View Areas', q.single_view_fraction != null ? `${(q.single_view_fraction * 100).toFixed(1)}%` : '—'],
-            ['Validation PSNR', q.val_metrics?.psnr ? `${Number(q.val_metrics.psnr).toFixed(1)} dB` : '—'],
-          ];
-          qualityPopoverGrid.innerHTML = rows
-            .map(([k, v]) => `<span>${k}</span><strong>${v}</strong>`)
-            .join('');
-        }
-
-        if (qualityPopoverNote) {
-          const notes = [];
-          if (Array.isArray(q.weak_regions) && q.weak_regions.length) {
-            notes.push(`Weak regions: ${q.weak_regions.join(', ')}`);
-          }
-          if (Array.isArray(q.warnings) && q.warnings.length) {
-            notes.push(q.warnings.join(' · '));
-          }
-          qualityPopoverNote.textContent = notes.length
-            ? notes.join(' ')
-            : 'All camera orbits and depth priors passed geometric verification.';
-        }
-
-        qualityBadge.style.display = 'inline-flex';
+        applyQualityReport(q);
       } catch (_) {
         qualityBadge.style.display = 'none';
       }
     }
     loadQualityBadge();
 
+    async function loadPreloadedDemoInfo() {
+      const pill = document.getElementById('preview-preloaded-pill');
+      const meta = document.getElementById('preview-footer-meta');
+      const caption = document.getElementById('preview-caption');
+      try {
+        const bust = Date.now();
+        const [qRes, cRes] = await Promise.all([
+          fetch(`./quality_report.json?t=${bust}`),
+          fetch(`./cameras.json?t=${bust}`),
+        ]);
+        const q = qRes.ok ? await qRes.json() : null;
+        const c = cRes.ok ? await cRes.json() : null;
+        const camCount = Array.isArray(c?.cameras) ? c.cameras.length : null;
+        if (pill && q) {
+          const grade = q.quality_grade || 'READY';
+          const cov = q.coverage_completeness_pct != null ? `${Number(q.coverage_completeness_pct).toFixed(0)}% COV` : '';
+          pill.textContent = ['PRELOADED JUDGE TWIN', grade, cov].filter(Boolean).join(' · ');
+        }
+        if (meta && (camCount || q?.gpu_tier?.gpu_name || q?.pipeline_mode)) {
+          const parts = [];
+          if (camCount) parts.push(`${camCount} Solved Views`);
+          if (q?.gpu_tier?.gpu_name || q?.pipeline_mode) parts.push(q.gpu_tier?.gpu_name || q.pipeline_mode);
+          meta.textContent = parts.join(' · ');
+        }
+        if (caption && q?.val_metrics?.psnr) {
+          caption.textContent = `Orbit · WASD Walk · Waypoint Tour · ${Number(q.val_metrics.psnr).toFixed(1)} dB PSNR`;
+        }
+      } catch (_) {}
+    }
+    loadPreloadedDemoInfo();
+
+    document.getElementById('btn-copy-raw-nb')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-copy-raw-nb');
+      const url = document.getElementById('raw-notebook-url')?.textContent?.trim();
+      if (!url || !btn) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        btn.textContent = 'Copied Raw URL';
+        setTimeout(() => { btn.textContent = 'Copy Raw Link'; }, 2200);
+      } catch (_) {
+        window.prompt('Copy raw notebook URL:', url);
+      }
+    });
+
     async function checkHighDetailAvailability() {
+      if (activeBundleBlobs) {
+        hqScenePath = activeBundleBlobs.ksplat || activeBundleBlobs.ply || null;
+        hqSceneFormat = activeBundleBlobs.ksplat
+          ? GaussianSplats3D.SceneFormat.KSplat
+          : (activeBundleBlobs.ply ? GaussianSplats3D.SceneFormat.Ply : null);
+        const hasDeferredPly = Boolean(!hqScenePath && activeBundleBlobs.extractHq);
+        const hasHq = Boolean(hqScenePath || hasDeferredPly);
+        liteScenePath = activeBundleBlobs.splat || './scene.splat';
+        if (qualitySwitch) {
+          qualitySwitch.style.display = (hasHq && activeBundleBlobs.splat) ? 'inline-flex' : 'none';
+        }
+        if (btnQualityHq && hasHq) {
+          btnQualityHq.textContent = 'Studio Master';
+          btnQualityHq.title = activeBundleBlobs.ksplat ? 'Studio Master (.ksplat SH3)' : 'Studio Master (.ply SH3)';
+        }
+        syncQualityButtons();
+        return;
+      }
+
       hqScenePath = null;
       hqSceneFormat = null;
+      liteScenePath = './scene.splat';
+
+      let hasLiteSplat = false;
+      try {
+        const sp = await fetch('./scene.splat', { method: 'HEAD' });
+        hasLiteSplat = sp.ok;
+      } catch (_) {}
 
       try {
         const pl = await fetch('./scene.ply', { method: 'HEAD' });
@@ -809,13 +1004,13 @@
         } catch (_) {}
       }
 
-      if (hqScenePath && !activeBlobUrl && !activeSceneFormat) {
+      if (hqScenePath && !hasLiteSplat && !activeBlobUrl && !activeSceneFormat) {
         activeScenePath = hqScenePath;
         activeSceneFormat = hqSceneFormat;
       }
 
       if (qualitySwitch) {
-        qualitySwitch.style.display = hqScenePath && !activeBlobUrl ? 'inline-flex' : 'none';
+        qualitySwitch.style.display = (hqScenePath && hasLiteSplat && !activeBlobUrl) ? 'inline-flex' : 'none';
       }
       if (btnQualityHq && hqScenePath) {
         btnQualityHq.textContent = 'Studio Master';
@@ -829,13 +1024,16 @@
 
     function syncQualityButtons() {
       const lower = activeScenePath.toLowerCase();
-      const isHq = lower.includes('.ksplat') || lower.includes('.ply');
+      const isHq = activeSceneFormat === GaussianSplats3D.SceneFormat.Ply
+        || activeSceneFormat === GaussianSplats3D.SceneFormat.KSplat
+        || lower.includes('.ksplat')
+        || lower.includes('.ply');
       btnQualitySplat?.classList.toggle('active', !isHq);
       btnQualityHq?.classList.toggle('active', isHq);
     }
 
     async function showViewer(opts = {}) {
-      if (!opts.scenePath && !activeBlobUrl && !activeSceneFormat) {
+      if (!opts.scenePath && !activeBlobUrl && !activeBundleBlobs && !activeSceneFormat) {
         await highDetailReadyPromise;
       }
       if (opts.scenePath) activeScenePath = opts.scenePath;
@@ -857,11 +1055,18 @@
         viewerInstance = null;
       }
 
+      const resolvedCamerasPath = activeBundleBlobs
+        ? (activeBundleBlobs.cameras || null)
+        : (activeBlobUrl ? null : './cameras.json');
+      const resolvedNavPath = activeBundleBlobs
+        ? (activeBundleBlobs.nav || null)
+        : (activeBlobUrl ? null : './nav_data.json');
+
       viewerInstance = new NammaSpaceViewer({
         scenePath: activeScenePath,
         sceneFormat: activeSceneFormat,
-        camerasPath: activeBlobUrl ? null : './cameras.json',
-        navPath: activeBlobUrl ? null : './nav_data.json',
+        camerasPath: resolvedCamerasPath,
+        navPath: resolvedNavPath,
         collisionEnabled,
         navMode,
         cacheBust: activeCacheBust,
@@ -886,8 +1091,9 @@
           setStatusDotState('ready');
           closeViewerUploadModal();
           if (sceneLabel) {
+            const prefix = activeBundleBlobs?.isKaggleColab ? 'Kaggle 3DGS Twin' : 'Namma Space Spatial Twin';
             const countText = splatCount ? ` (${splatCount.toLocaleString()} Gaussians${isHighDetailSH ? ', SH3' : ''})` : '';
-            sceneLabel.textContent = `Namma Space Spatial Twin${countText}`;
+            sceneLabel.textContent = `${prefix}${countText}`;
           }
           availablePois = Array.isArray(pois) ? pois : [];
           if (poiSearch) poiSearch.value = '';
@@ -926,9 +1132,26 @@
 
     btnQualitySplat?.addEventListener('click', () => {
       const savedPose = viewerInstance?.getCurrentPose?.() || null;
-      showViewer({ scenePath: './scene.splat', sceneFormat: GaussianSplats3D.SceneFormat.Splat, initialPose: savedPose });
+      showViewer({ scenePath: liteScenePath || './scene.splat', sceneFormat: GaussianSplats3D.SceneFormat.Splat, initialPose: savedPose });
     });
-    btnQualityHq?.addEventListener('click', () => {
+    btnQualityHq?.addEventListener('click', async () => {
+      if (!hqScenePath && activeBundleBlobs?.extractHq) {
+        try {
+          btnQualityHq.disabled = true;
+          btnQualityHq.textContent = 'Unpacking SH3…';
+          const plyUrl = await activeBundleBlobs.extractHq();
+          if (plyUrl) {
+            hqScenePath = plyUrl;
+            hqSceneFormat = GaussianSplats3D.SceneFormat.Ply;
+          }
+        } catch (err) {
+          alert(`Could not unpack Studio Master PLY: ${err.message}`);
+          return;
+        } finally {
+          btnQualityHq.disabled = false;
+          btnQualityHq.textContent = 'Studio Master';
+        }
+      }
       if (hqScenePath) {
         const savedPose = viewerInstance?.getCurrentPose?.() || null;
         showViewer({ scenePath: hqScenePath, sceneFormat: hqSceneFormat, initialPose: savedPose });
@@ -1064,13 +1287,321 @@
       if (viewerUploadStage) viewerUploadStage.style.color = '';
     }
 
+    function setUploadProgressMessage(msg) {
+      if (statusText) statusText.textContent = msg;
+      if (viewerUploadStage) viewerUploadStage.textContent = msg;
+    }
+
+    function findZipEocdOffset(dv, byteLen) {
+      for (let i = byteLen - 22; i >= 0; i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) {
+          const commentLen = dv.getUint16(i + 20, true);
+          if (i + 22 + commentLen === byteLen) return i;
+        }
+      }
+      for (let i = byteLen - 22; i >= 0; i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) return i;
+      }
+      return -1;
+    }
+
+    function readUint64LE(dv, offset) {
+      const lo = dv.getUint32(offset, true);
+      const hi = dv.getUint32(offset + 4, true);
+      return hi * 4294967296 + lo;
+    }
+
+    async function listZipEntries(file) {
+      const tailLen = Math.min(file.size, 65557);
+      const tailOffset = file.size - tailLen;
+      const tailBuf = await file.slice(tailOffset, file.size).arrayBuffer();
+      const tailDv = new DataView(tailBuf);
+      const eocdRel = findZipEocdOffset(tailDv, tailBuf.byteLength);
+      if (eocdRel < 0) {
+        throw new Error('Invalid or corrupted ZIP archive (EOCD record not found).');
+      }
+
+      let cdSize = tailDv.getUint32(eocdRel + 12, true);
+      let cdOffset = tailDv.getUint32(eocdRel + 16, true);
+      if (cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+        const locRel = eocdRel - 20;
+        if (locRel < 0 || tailDv.getUint32(locRel, true) !== 0x07064b50) {
+          throw new Error('ZIP64 archive detected without valid ZIP64 locator.');
+        }
+        const z64Offset = readUint64LE(tailDv, locRel + 8);
+        const z64Buf = await file.slice(z64Offset, z64Offset + 56).arrayBuffer();
+        const z64Dv = new DataView(z64Buf);
+        if (z64Dv.getUint32(0, true) !== 0x06064b50) {
+          throw new Error('Invalid ZIP64 EOCD header.');
+        }
+        cdSize = readUint64LE(z64Dv, 40);
+        cdOffset = readUint64LE(z64Dv, 48);
+      }
+
+      const cdBuf = await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer();
+      const cdDv = new DataView(cdBuf);
+      const decoder = new TextDecoder('utf-8');
+      const entries = [];
+      let pos = 0;
+
+      while (pos + 46 <= cdBuf.byteLength) {
+        if (cdDv.getUint32(pos, true) !== 0x02014b50) break;
+        const flags = cdDv.getUint16(pos + 8, true);
+        const compMethod = cdDv.getUint16(pos + 10, true);
+        let compSize = cdDv.getUint32(pos + 20, true);
+        let uncompSize = cdDv.getUint32(pos + 24, true);
+        const nameLen = cdDv.getUint16(pos + 28, true);
+        const extraLen = cdDv.getUint16(pos + 30, true);
+        const commentLen = cdDv.getUint16(pos + 32, true);
+        let localOffset = cdDv.getUint32(pos + 42, true);
+
+        const rawName = decoder.decode(new Uint8Array(cdBuf, pos + 46, nameLen)).replace(/\\/g, '/');
+
+        if (uncompSize === 0xffffffff || compSize === 0xffffffff || localOffset === 0xffffffff) {
+          let exPos = pos + 46 + nameLen;
+          const exEnd = exPos + extraLen;
+          while (exPos + 4 <= exEnd) {
+            const tag = cdDv.getUint16(exPos, true);
+            const sz = cdDv.getUint16(exPos + 2, true);
+            if (tag === 0x0001) {
+              let cursor = exPos + 4;
+              if (uncompSize === 0xffffffff && cursor + 8 <= exPos + 4 + sz) {
+                uncompSize = readUint64LE(cdDv, cursor);
+                cursor += 8;
+              }
+              if (compSize === 0xffffffff && cursor + 8 <= exPos + 4 + sz) {
+                compSize = readUint64LE(cdDv, cursor);
+                cursor += 8;
+              }
+              if (localOffset === 0xffffffff && cursor + 8 <= exPos + 4 + sz) {
+                localOffset = readUint64LE(cdDv, cursor);
+              }
+              break;
+            }
+            exPos += 4 + sz;
+          }
+        }
+
+        pos += 46 + nameLen + extraLen + commentLen;
+        if (!rawName || rawName.endsWith('/') || rawName.startsWith('__MACOSX/')) continue;
+        const base = rawName.split('/').pop().toLowerCase();
+        if (base.startsWith('._')) continue;
+
+        entries.push({
+          name: rawName,
+          base,
+          depth: rawName.split('/').length,
+          flags,
+          compMethod,
+          compSize,
+          uncompSize,
+          localOffset,
+        });
+      }
+      return entries;
+    }
+
+    async function extractZipEntryBlob(file, entry, mimeType = 'application/octet-stream') {
+      if (entry.flags & 0x01) {
+        throw new Error(`Encrypted ZIP entry "${entry.name}" is not supported.`);
+      }
+      const lfhBuf = await file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer();
+      const lfhDv = new DataView(lfhBuf);
+      if (lfhDv.getUint32(0, true) !== 0x04034b50) {
+        throw new Error(`Corrupted ZIP entry header for "${entry.name}".`);
+      }
+      const lNameLen = lfhDv.getUint16(26, true);
+      const lExtraLen = lfhDv.getUint16(28, true);
+      const dataStart = entry.localOffset + 30 + lNameLen + lExtraLen;
+      const rawSlice = file.slice(dataStart, dataStart + entry.compSize);
+
+      if (entry.compMethod === 0) {
+        return rawSlice.type === mimeType ? rawSlice : rawSlice.slice(0, rawSlice.size, mimeType);
+      }
+      if (entry.compMethod === 8) {
+        if (typeof DecompressionStream === 'undefined') {
+          throw new Error('Your browser does not support DecompressionStream("deflate-raw"). Use modern Chrome/Edge/Firefox.');
+        }
+        const decompressedStream = rawSlice.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        const blob = await new Response(decompressedStream).blob();
+        return blob.type === mimeType ? blob : blob.slice(0, blob.size, mimeType);
+      }
+      throw new Error(`Unsupported ZIP compression method (${entry.compMethod}) for "${entry.name}".`);
+    }
+
+    function pickBestZipEntry(entries, exactBase, extFallback = null) {
+      const exact = entries.filter((e) => e.base === exactBase).sort((a, b) => a.depth - b.depth);
+      if (exact.length) return exact[0];
+      if (!extFallback) return null;
+      const fallback = entries.filter((e) => e.base.endsWith(extFallback)).sort((a, b) => a.depth - b.depth);
+      return fallback.length ? fallback[0] : null;
+    }
+
+    function detectKaggleColabOrigin(fileName, entries, qualityData) {
+      const mode = String(qualityData?.pipeline_mode || '').toLowerCase();
+      const gpuName = String(qualityData?.gpu_tier?.gpu_name || qualityData?.gpu_tier?.tier || '').toLowerCase();
+      const lowerZip = String(fileName || '').toLowerCase();
+      const hasNotebookMeta = mode.includes('colab') || mode.includes('kaggle') || gpuName.length > 0;
+      const hasCompanionFiles = entries.some((e) => e.base === 'cameras.json') && entries.some((e) => e.base === 'nav_data.json');
+      const isNamedBundle = lowerZip.includes('namma_space_assets') || lowerZip.includes('kaggle');
+      return hasNotebookMeta || (hasCompanionFiles && (isNamedBundle || Boolean(qualityData?.depth_stats?.depth_model_used)));
+    }
+
+    async function loadLocalSplatFile(file) {
+      const lowerName = file.name.toLowerCase();
+      revokeBundleBlobs();
+      activeBlobUrl = URL.createObjectURL(file);
+      const fmt = lowerName.endsWith('.ply')
+        ? GaussianSplats3D.SceneFormat.Ply
+        : (lowerName.endsWith('.ksplat') ? GaussianSplats3D.SceneFormat.KSplat : GaussianSplats3D.SceneFormat.Splat);
+
+      hqScenePath = null;
+      hqSceneFormat = null;
+      liteScenePath = null;
+      if (qualitySwitch) qualitySwitch.style.display = 'none';
+      if (qualityBadge) qualityBadge.style.display = 'none';
+
+      updateStepper('completed', 100);
+      setUploadProgressMessage(
+        lowerName.endsWith('.ply')
+          ? 'Converting .ply radiance field locally in browser. Opening studio…'
+          : 'Loaded local 3D scene in browser. Opening studio…'
+      );
+      setTimeout(() => showViewer({ scenePath: activeBlobUrl, sceneFormat: fmt, cacheBust: null }), 200);
+    }
+
+    async function loadLocalZipArchive(file) {
+      updateStepper('uploading', 18);
+      setUploadProgressMessage(`Inspecting ${file.name} locally in browser (0 MB network upload)…`);
+
+      const entries = await listZipEntries(file);
+      const splatEntry = pickBestZipEntry(entries, 'scene.splat', '.splat');
+      const ksplatEntry = pickBestZipEntry(entries, 'scene.ksplat', '.ksplat');
+      const plyEntry = pickBestZipEntry(entries, 'scene.ply', '.ply');
+      const camEntry = pickBestZipEntry(entries, 'cameras.json');
+      const navEntry = pickBestZipEntry(entries, 'nav_data.json');
+      const qaEntry = pickBestZipEntry(entries, 'quality_report.json');
+
+      if (!splatEntry && !ksplatEntry && !plyEntry) {
+        const hasMediaOnly = entries.some((e) => /\.(mp4|mov|mkv|avi|jpg|jpeg|png)$/i.test(e.base));
+        if (hasMediaOnly) {
+          throw new Error('ZIP contains raw media without reconstructed splats (.splat/.ksplat/.ply). Run Kaggle/Colab reconstruction first to export namma_space_assets.zip.');
+        }
+        throw new Error('ZIP archive does not contain a reconstructed .splat, .ksplat, or .ply scene.');
+      }
+
+      updateStepper('colmap', 42);
+      let qualityData = null;
+      if (qaEntry) {
+        try {
+          const qaBlob = await extractZipEntryBlob(file, qaEntry, 'application/json');
+          qualityData = JSON.parse(await qaBlob.text());
+        } catch (err) {
+          console.warn('Could not parse quality_report.json inside ZIP:', err);
+        }
+      }
+
+      const isKaggleColab = detectKaggleColabOrigin(file.name, entries, qualityData);
+      setUploadProgressMessage(
+        isKaggleColab
+          ? 'Verified Kaggle/Colab 3DGS bundle — unpacking spatial assets in browser…'
+          : 'Unpacking 3DGS asset bundle locally in browser…'
+      );
+
+      let camUrl = null;
+      let navUrl = null;
+      if (camEntry) {
+        const camBlob = await extractZipEntryBlob(file, camEntry, 'application/json');
+        camUrl = URL.createObjectURL(camBlob);
+      }
+      if (navEntry) {
+        const navBlob = await extractZipEntryBlob(file, navEntry, 'application/json');
+        navUrl = URL.createObjectURL(navBlob);
+      }
+
+      updateStepper('training', 72);
+      let splatUrl = null;
+      let ksplatUrl = null;
+      let plyUrl = null;
+      let primaryUrl = null;
+      let primaryFormat = GaussianSplats3D.SceneFormat.Splat;
+
+      if (ksplatEntry) {
+        ksplatUrl = URL.createObjectURL(await extractZipEntryBlob(file, ksplatEntry));
+        primaryUrl = ksplatUrl;
+        primaryFormat = GaussianSplats3D.SceneFormat.KSplat;
+        if (splatEntry) {
+          splatUrl = URL.createObjectURL(await extractZipEntryBlob(file, splatEntry));
+        }
+      } else if (splatEntry) {
+        setUploadProgressMessage(
+          isKaggleColab
+            ? 'Preparing Kaggle Lite .splat stream & SH3 Studio toggle…'
+            : 'Extracting .splat scene in browser…'
+        );
+        splatUrl = URL.createObjectURL(await extractZipEntryBlob(file, splatEntry));
+        primaryUrl = splatUrl;
+        primaryFormat = GaussianSplats3D.SceneFormat.Splat;
+        if (plyEntry && plyEntry.compMethod === 0) {
+          plyUrl = URL.createObjectURL(await extractZipEntryBlob(file, plyEntry));
+        }
+      } else if (plyEntry) {
+        setUploadProgressMessage(
+          isKaggleColab
+            ? 'Unpacking Kaggle Studio Master .ply SH3 field in browser…'
+            : 'Unpacking Studio Master .ply in browser…'
+        );
+        plyUrl = URL.createObjectURL(await extractZipEntryBlob(file, plyEntry));
+        primaryUrl = plyUrl;
+        primaryFormat = GaussianSplats3D.SceneFormat.Ply;
+      }
+
+      revokeBundleBlobs();
+      const bundle = {
+        ply: plyUrl,
+        ksplat: ksplatUrl,
+        splat: splatUrl,
+        cameras: camUrl,
+        nav: navUrl,
+        qualityData,
+        isKaggleColab,
+        extractHq: null,
+      };
+      if (plyEntry && !plyUrl) {
+        bundle.extractHq = async () => {
+          if (bundle.ply) return bundle.ply;
+          const extracted = URL.createObjectURL(await extractZipEntryBlob(file, plyEntry));
+          if (activeBundleBlobs !== bundle) {
+            URL.revokeObjectURL(extracted);
+            return null;
+          }
+          bundle.ply = extracted;
+          return extracted;
+        };
+      }
+      activeBundleBlobs = bundle;
+
+      applyQualityReport(qualityData);
+      await checkHighDetailAvailability();
+
+      updateStepper('completed', 100);
+      setUploadProgressMessage(
+        isKaggleColab
+          ? 'Kaggle 3DGS bundle unpacked in browser. Opening Spatial Twin…'
+          : '3DGS bundle unpacked in browser. Opening Spatial Twin…'
+      );
+      setTimeout(() => showViewer({ scenePath: primaryUrl, sceneFormat: primaryFormat, cacheBust: null }), 150);
+    }
+
     async function handleFileUpload(file) {
       if (!file) return;
       const lowerName = file.name.toLowerCase();
+      const isZip = lowerName.endsWith('.zip');
+      const isSplatAsset = lowerName.endsWith('.splat') || lowerName.endsWith('.ksplat') || lowerName.endsWith('.ply');
 
       if (progressFilename) progressFilename.textContent = file.name;
       if (progressFileBadge) {
-        progressFileBadge.textContent = lowerName.endsWith('.zip')
+        progressFileBadge.textContent = isZip
           ? 'ASSET ZIP'
           : (lowerName.endsWith('.ply') ? 'PLY SH3' : (lowerName.endsWith('.ksplat') ? 'KSPLAT' : (lowerName.endsWith('.splat') ? 'SPLAT' : 'VIDEO')));
       }
@@ -1080,55 +1611,8 @@
       if (statusText) statusText.style.color = '';
       if (viewerUploadStage) viewerUploadStage.style.color = '';
 
-      updateStepper('uploading', 5);
-      const initMsg = `Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)…`;
-      if (statusText) statusText.textContent = initMsg;
-      if (viewerUploadStage) viewerUploadStage.textContent = initMsg;
-
-      const formData = new FormData();
-      formData.append('file', file);
-
-      try {
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (res.status === 404 || res.status === 405) {
-          if (lowerName.endsWith('.splat') || lowerName.endsWith('.ksplat') || lowerName.endsWith('.ply')) {
-            if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
-            activeBlobUrl = URL.createObjectURL(file);
-            const fmt = lowerName.endsWith('.ply')
-              ? GaussianSplats3D.SceneFormat.Ply
-              : (lowerName.endsWith('.ksplat') ? GaussianSplats3D.SceneFormat.KSplat : GaussianSplats3D.SceneFormat.Splat);
-            updateStepper('completed', 100);
-            const doneMsg = 'Loaded local 3D scene in browser. Opening studio…';
-            if (statusText) statusText.textContent = doneMsg;
-            if (viewerUploadStage) viewerUploadStage.textContent = doneMsg;
-            setTimeout(() => showViewer({ scenePath: activeBlobUrl, sceneFormat: fmt, cacheBust: null }), 450);
-            return;
-          }
-          throw new Error('Static host mode: video or .zip server extraction requires "python serve_web.py".');
-        }
-
-        const data = await res.json();
-        if (!res.ok || data.success === false) {
-          throw new Error(data.error || `Server upload error (${res.status})`);
-        }
-
-        if (activeBlobUrl) {
-          URL.revokeObjectURL(activeBlobUrl);
-          activeBlobUrl = null;
-        }
-        if (data.scene) {
-          activeScenePath = `./${data.scene}`;
-          activeSceneFormat = null;
-        }
-
-        if (pollInterval) clearInterval(pollInterval);
-        pollInterval = setInterval(pollPipelineStatus, 800);
-      } catch (err) {
-        console.error('Upload failed:', err);
+      const renderUploadError = (err) => {
+        console.error('Upload / unpack failed:', err);
         if (statusText) {
           statusText.innerHTML = `Error: ${err.message} &nbsp;<button type="button" id="btn-retry-upload" class="btn btn-secondary btn-sm">Try Another</button>`;
           statusText.style.color = 'var(--status-error)';
@@ -1138,6 +1622,65 @@
           viewerUploadStage.textContent = `Error: ${err.message}`;
           viewerUploadStage.style.color = 'var(--status-error)';
         }
+      };
+
+      try {
+        updateStepper('uploading', 5);
+        setUploadProgressMessage(`Checking host mode for ${file.name}…`);
+        const hasBackend = await detectLocalBackend();
+
+        if (!hasBackend) {
+          if (isZip) {
+            await loadLocalZipArchive(file);
+            return;
+          }
+          if (isSplatAsset) {
+            await loadLocalSplatFile(file);
+            return;
+          }
+          throw new Error('Static host mode cannot run GPU video reconstruction. Run the Kaggle/Colab notebook to export namma_space_assets.zip, or run "python serve_web.py" locally.');
+        }
+
+        const initMsg = `Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB) to local pipeline…`;
+        setUploadProgressMessage(initMsg);
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (res.status === 404 || res.status === 405 || res.status === 413 || res.status === 501) {
+          backendAvailableCache = false;
+          if (isZip) {
+            await loadLocalZipArchive(file);
+            return;
+          }
+          if (isSplatAsset) {
+            await loadLocalSplatFile(file);
+            return;
+          }
+          throw new Error('Static host mode: video reconstruction requires "python serve_web.py".');
+        }
+
+        const data = await res.json();
+        if (!res.ok || data.success === false) {
+          throw new Error(data.error || `Server upload error (${res.status})`);
+        }
+
+        revokeBundleBlobs();
+        liteScenePath = './scene.splat';
+        if (data.scene) {
+          activeScenePath = `./${data.scene}`;
+          activeSceneFormat = null;
+        }
+
+        if (pollInterval) clearInterval(pollInterval);
+        pollInterval = setInterval(pollPipelineStatus, 800);
+      } catch (err) {
+        renderUploadError(err);
       }
     }
 
@@ -1156,6 +1699,7 @@
           clearInterval(pollInterval);
           await checkHighDetailAvailability();
           await loadQualityBadge();
+          await loadPreloadedDemoInfo();
           await loadRecentJobs();
           if (s.details && s.details.scene) {
             activeScenePath = `./${s.details.scene}`;

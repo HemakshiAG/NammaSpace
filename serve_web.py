@@ -413,9 +413,11 @@ class NammaSpaceHandler(http.server.SimpleHTTPRequestHandler):
         if ext == ".zip":
             update_status("unpacking", 50, "Unpacking 3D Gaussian twin assets...", job_id=job_id)
             try:
-                extracted_scene = None
+                extracted_scenes = set()
                 extracted_cameras = False
                 with zipfile.ZipFile(target_path, "r") as z:
+                    valid_members = []
+                    has_scene_member = False
                     for item in z.infolist():
                         if item.is_dir():
                             continue
@@ -423,26 +425,40 @@ class NammaSpaceHandler(http.server.SimpleHTTPRequestHandler):
                         if not member_name or member_name.startswith("._") or "__MACOSX" in item.filename:
                             continue
                         member_ext = Path(member_name).suffix.lower()
+                        lower_name = member_name.lower()
                         if member_ext in {".splat", ".ksplat", ".ply"}:
-                            dst_name = "scene" + member_ext
-                            with z.open(item) as src:
-                                _atomic_copy_stream(src, WEB_DIR / dst_name)
-                            if (
-                                extracted_scene is None
-                                or member_ext == ".ply"
-                                or (member_ext == ".ksplat" and extracted_scene == "scene.splat")
-                            ):
-                                extracted_scene = dst_name
-                        elif member_name.lower() == "cameras.json":
-                            with z.open(item) as src:
-                                _atomic_copy_stream(src, WEB_DIR / "cameras.json")
-                            extracted_cameras = True
-                        elif member_name.lower() in {"quality_report.json", "nav_data.json"}:
-                            with z.open(item) as src:
-                                _atomic_copy_stream(src, WEB_DIR / member_name.lower())
+                            has_scene_member = True
+                            valid_members.append((item, "scene" + member_ext, member_ext))
+                        elif lower_name in {"cameras.json", "quality_report.json", "nav_data.json"}:
+                            valid_members.append((item, lower_name, member_ext))
 
-                if not extracted_scene:
-                    raise ValueError("ZIP archive does not contain a .splat, .ksplat, or .ply scene file.")
+                    if not has_scene_member:
+                        raise ValueError("ZIP archive does not contain a .splat, .ksplat, or .ply scene file.")
+
+                    # Clear stale spatial twin files from previous scenes before unpacking new bundle
+                    for stale_name in SCENE_ASSETS:
+                        stale_path = WEB_DIR / stale_name
+                        if stale_path.exists():
+                            try:
+                                stale_path.unlink()
+                            except OSError:
+                                pass
+
+                    for item, dst_name, member_ext in valid_members:
+                        with z.open(item) as src:
+                            _atomic_copy_stream(src, WEB_DIR / dst_name)
+                        if member_ext in {".splat", ".ksplat", ".ply"}:
+                            extracted_scenes.add(dst_name)
+                        elif dst_name == "cameras.json":
+                            extracted_cameras = True
+
+                # Prefer fastest interactive stream first while keeping Studio Master (.ply) available via switch
+                if "scene.ksplat" in extracted_scenes:
+                    extracted_scene = "scene.ksplat"
+                elif "scene.splat" in extracted_scenes:
+                    extracted_scene = "scene.splat"
+                else:
+                    extracted_scene = "scene.ply"
 
                 saved = _snapshot_web_assets_for_job(job_id)
                 details = {"scene": extracted_scene, "cameras": extracted_cameras, "saved_assets": saved}
@@ -450,11 +466,11 @@ class NammaSpaceHandler(http.server.SimpleHTTPRequestHandler):
                 update_status(
                     "completed",
                     100,
-                    f"Pre-packaged 3D twin loaded ({extracted_scene})!",
+                    f"Pre-packaged 3D twin loaded ({extracted_scene}) & set as active demo!",
                     details=details,
                 )
                 self.send_json_response(
-                    {"success": True, "type": "zip", "job_id": job_id, "scene": extracted_scene, "message": "Assets extracted"}
+                    {"success": True, "type": "zip", "job_id": job_id, "scene": extracted_scene, "saved_assets": saved, "message": "Assets extracted"}
                 )
             except Exception as e:
                 _record_job_finish(job_id, "error", error=str(e))
