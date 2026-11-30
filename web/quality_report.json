@@ -1,48 +1,103 @@
 {
-  "pipeline_mode": "colab_gsplat_mcmc_hybrid",
+  "pipeline_mode": "colab_phaseI_25k",
   "quality_grade": "EXCELLENT",
-  "registered_frames": 197,
-  "total_frames": 197,
+  "registered_frames": 231,
+  "total_frames": 231,
   "registration_pct": 100.0,
-  "sparse_points": 62260,
-  "final_gaussians": 109595,
-  "median_camera_step": 0.1169,
+  "sparse_points": 120000,
+  "final_gaussians": 736341,
+  "median_camera_step": 0.0482,
   "scene_extent": [
-    10.18,
-    5.641,
-    9.404
+    5.124,
+    3.617,
+    5.813
   ],
-  "scale_ratio_p95": 59.82,
-  "mean_reprojection_error": null,
+  "scale_ratio_p95": 2.66,
+  "mean_reprojection_error": 0.9435,
   "val_metrics": {
-    "psnr": 21.911893844604492,
-    "ssim": 0.8523064851760864,
-    "lpips": 0.22239644825458527,
-    "cc_psnr": 26.23782730102539,
-    "cc_ssim": 0.8821828961372375,
-    "cc_lpips": 0.20544494688510895,
-    "ellipse_time": 0.0058411693572998045,
-    "num_GS": 500000
+    "psnr": 20.249263763427734,
+    "ssim": 0.7355016469955444,
+    "lpips": 0.31688109040260315,
+    "ellipse_time": 0.013887323182204673,
+    "num_GS": 754895
   },
-  "coverage_completeness_pct": 83.1,
-  "single_view_fraction": 0.0,
-  "well_covered_voxels": 3038,
-  "under_sampled_voxels": 368,
-  "interior_hole_candidates": 250,
+  "coverage_completeness_pct": 92.2,
+  "single_view_fraction": 0.001,
+  "well_covered_voxels": 7445,
+  "under_sampled_voxels": 306,
+  "interior_hole_candidates": 327,
   "weak_regions": [
-    "Front-right corner (narrow baseline)",
-    "Low-angle / floor periphery (coverage gap)",
-    "Upper wall / ceiling transition (coverage gap)",
-    "Front-left corner (coverage gap)"
+    "Upper wall / ceiling transition (narrow baseline)",
+    "Front-left corner (narrow baseline)",
+    "Front-right corner (coverage gap)",
+    "Low-angle / floor periphery (coverage gap)"
   ],
   "warnings": [],
   "keyframe_stats": {
-    "kept_frames": 197
+    "candidates_scanned": 847,
+    "accepted_before_blur_floor": 301,
+    "rejected_low_parallax": 61,
+    "rejected_rolling_shutter": 275,
+    "rejected_focus_breathing": 101,
+    "rejected_blur": 70,
+    "rejected_budget": 0,
+    "kept_frames": 231,
+    "median_sharpness": 106.4,
+    "adaptive_blur_floor": 47.88
   },
   "fusion_stats": {
-    "post_ba_reproj_err_px": null
+    "raw_submodels": 4,
+    "fused_submodels": 2,
+    "dropped_submodels": 2,
+    "registered_images": 160,
+    "points3D": 18922,
+    "ba_ran": true,
+    "pre_ba_reproj_err_px": 1.0917,
+    "post_ba_reproj_err_px": 0.9435
   },
   "depth_stats": {
-    "resumed_from_stage4": true
-  }
+    "frames_aligned": 231,
+    "points_added": 120000,
+    "rejected_multiview_depth": 215633,
+    "seed_normals_computed": 120000,
+    "windows": 23,
+    "max_stitch_rel_err": 0.022872,
+    "loop_closures": 0,
+    "mirror_jump_frames": 41,
+    "depth_model_used": "facebook/VGGT-1B",
+    "pointmap_prior": {
+      "used": true,
+      "backend": "vggt",
+      "points_added": 0,
+      "max_new_points": 100000,
+      "masks_used": true
+    }
+  },
+  "gpu_tier": {
+    "tier": "t4_16gb",
+    "gpu_name": "Tesla T4",
+    "vram_gb": 14.56,
+    "max_dim": 1280,
+    "max_frames": 260,
+    "data_factor": 1,
+    "use_pointmap_prior": false,
+    "depth_models": [
+      "depth-anything/Depth-Anything-V2-Large-hf"
+    ],
+    "cap_max": 900000,
+    "sh_degree": 3,
+    "base_steps": 30000,
+    "difix_polish_steps": 7500,
+    "difix_count": 44,
+    "difix_dtype": "float16",
+    "cpu_offload_difix": true
+  },
+  "difix_stats": {
+    "used": false,
+    "offpath_views_generated": 0,
+    "offpath_views_augmented": 0,
+    "model": "nvidia/difix_ref"
+  },
+  "sh_degree": 3,
+  "f_rest_count": 45
 }

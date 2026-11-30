@@ -23,3 +23,10 @@ outputs/
 *_splat/
 colmap_workspace/
 roomsplat/
+
+# Large Binary Assets (>100 MB GitHub limit) & Local Upload Drops
+web/namma_space_assets/
+web/namma_space_assets.zip
+web/scene.ply
+uploads/namma_space_assets.zip
+uploads/jobs/job_1796001194_3f4cdc/

@@ -930,6 +930,81 @@ select {
   color: var(--text-muted);
 }
 
+/* ── Capture SOP Guide Section ────────────────────────────────────────────── */
+
+.sop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sop-card {
+  border-radius: 16px;
+  padding: 22px;
+  background: var(--bg-espresso);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-hairline);
+  transition: border-color var(--duration-studio) var(--ease-studio);
+}
+
+.sop-card:hover {
+  border-color: var(--border-medium);
+}
+
+.sop-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.sop-card h3 {
+  font-size: 0.98rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.sop-card p {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.58;
+}
+
+.sop-callout-row {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sop-callout {
+  border-radius: 14px;
+  padding: 16px 20px;
+  background: rgba(13, 15, 18, 0.48);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+}
+
+.sop-callout strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.sop-callout.is-do strong {
+  color: var(--status-ready);
+}
+
+.sop-callout.is-avoid strong {
+  color: var(--status-error);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
  * 2. FULLSCREEN SPATIAL VIEWER (92%+ UNOBSTRUCTED CANVAS)
  * ═══════════════════════════════════════════════════════════════════════════ */
@@ -1612,6 +1687,13 @@ select {
     flex-wrap: wrap;
     border-radius: 18px;
     justify-content: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .sop-grid,
+  .sop-callout-row {
+    grid-template-columns: 1fr;
   }
 }
 

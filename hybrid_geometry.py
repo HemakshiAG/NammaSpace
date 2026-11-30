@@ -3062,6 +3062,7 @@ def reconstruct_multiview_pointmaps(
     local_files_only: bool = False,
     window_predictor=None,
     seed_normals_out: Path | None = None,
+    anchor_positions: dict[str, np.ndarray] | None = None,
 ) -> dict:
     """
     Phase G: Sliding-window multi-view foundation 3D pointmap reconstruction (VGGT / MASt3R).
@@ -3111,20 +3112,40 @@ def reconstruct_multiview_pointmaps(
     bridge_pred: dict | None = None
     w0_head: list[int] = []
     wl_tail: list[int] = []
+    lc_win_a = 0
+    lc_win_b = len(windows) - 1
     shared_tail_head = set(windows[0]).intersection(windows[-1]) if len(windows) >= 3 else set()
     try:
         for w_indices in windows:
             w_paths = [images_dir / ordered_names[i] for i in w_indices]
             win_preds.append(predictor(w_paths))
         if len(windows) >= 3 and not shared_tail_head:
-            w0_head = windows[0][:min(3, len(windows[0]))]
-            wl_tail = windows[-1][-min(3, len(windows[-1])):]
-            w0_paths = [images_dir / ordered_names[gi] for gi in w0_head]
-            wlast_paths = [images_dir / ordered_names[gi] for gi in wl_tail]
-            desc0 = [d for d in (_compute_spatial_appearance_descriptor(p) for p in w0_paths) if d is not None]
-            descl = [d for d in (_compute_spatial_appearance_descriptor(p) for p in wlast_paths) if d is not None]
-            best_sim = max((float(np.dot(da, db)) for da in desc0 for db in descl), default=0.0)
-            if best_sim >= 0.88:
+            # Retrieve strongest non-adjacent visual loop closure across ALL window pairs (not just first-3 vs last-3)
+            descs = [_compute_spatial_appearance_descriptor(images_dir / nm) for nm in ordered_names]
+            best_sim = 0.0
+            best_pair: tuple[int, int] | None = None
+            for wi in range(len(windows)):
+                for wj in range(wi + 3, len(windows)):
+                    head_cand = windows[wi][:min(4, len(windows[wi]))]
+                    tail_cand = windows[wj][-min(4, len(windows[wj])):]
+                    pair_sim = max(
+                        (
+                            float(np.dot(descs[ga], descs[gb]))
+                            for ga in head_cand
+                            for gb in tail_cand
+                            if descs[ga] is not None and descs[gb] is not None
+                        ),
+                        default=0.0,
+                    )
+                    if pair_sim > best_sim:
+                        best_sim = pair_sim
+                        best_pair = (wi, wj)
+            if best_pair is not None and best_sim >= 0.78:
+                lc_win_a, lc_win_b = best_pair
+                w0_head = windows[lc_win_a][:min(3, len(windows[lc_win_a]))]
+                wl_tail = windows[lc_win_b][-min(3, len(windows[lc_win_b])):]
+                w0_paths = [images_dir / ordered_names[gi] for gi in w0_head]
+                wlast_paths = [images_dir / ordered_names[gi] for gi in wl_tail]
                 bridge_pred = predictor(w0_paths + wlast_paths)
     finally:
         if cleanup_fn is not None:
@@ -3215,22 +3236,22 @@ def reconstruct_multiview_pointmaps(
                     dst_lc.append(_apply_sim3(win_to_global[0], p0[ys, xs].astype(np.float64)))
                     w_lc.append(np.minimum(c0[ys, xs], cl[ys, xs]).astype(np.float64))
         elif bridge_pred is not None:
-            # Align bridge window onto window 0 first, then constrain window -1 via bridge's tail predictions
+            # Align bridge window onto window lc_win_a first, then constrain window lc_win_b via bridge's tail predictions
             b_wp = bridge_pred["world_points"]
             b_cf = bridge_pred["world_points_conf"]
             bh_src, bh_dst, bh_w = [], [], []
             n_h = len(w0_head)
             for bi, gi in enumerate(w0_head):
-                li0 = windows[0].index(gi)
-                p0 = win_preds[0]["world_points"][li0]
-                c0 = win_preds[0]["world_points_conf"][li0]
+                li0 = windows[lc_win_a].index(gi)
+                p0 = win_preds[lc_win_a]["world_points"][li0]
+                c0 = win_preds[lc_win_a]["world_points_conf"][li0]
                 pb, cb = b_wp[bi], b_cf[bi]
                 eff_thr = conf_threshold if max(float(c0.max()), float(cb.max())) > 1.05 else min(conf_threshold, 0.4)
                 m = _masked_valid(ordered_names[gi], *c0.shape) & (c0 >= eff_thr) & (cb >= eff_thr)
                 ys, xs = np.where(m)
                 if len(ys) >= 16:
                     bh_src.append(pb[ys, xs].astype(np.float64))
-                    bh_dst.append(_apply_sim3(win_to_global[0], p0[ys, xs].astype(np.float64)))
+                    bh_dst.append(_apply_sim3(win_to_global[lc_win_a], p0[ys, xs].astype(np.float64)))
                     bh_w.append(np.minimum(c0[ys, xs], cb[ys, xs]).astype(np.float64))
             if bh_src:
                 s_b, R_b, t_b, _ = _huber_sim3_align(
@@ -3238,15 +3259,15 @@ def reconstruct_multiview_pointmaps(
                 )
                 for bi_off, gi in enumerate(wl_tail):
                     bi = n_h + bi_off
-                    lil = windows[-1].index(gi)
-                    pl = win_preds[-1]["world_points"][lil]
-                    cl = win_preds[-1]["world_points_conf"][lil]
+                    lil = windows[lc_win_b].index(gi)
+                    pl = win_preds[lc_win_b]["world_points"][lil]
+                    cl = win_preds[lc_win_b]["world_points_conf"][lil]
                     pb, cb = b_wp[bi], b_cf[bi]
                     eff_thr = conf_threshold if max(float(cl.max()), float(cb.max())) > 1.05 else min(conf_threshold, 0.4)
                     m = _masked_valid(ordered_names[gi], *cl.shape) & (cl >= eff_thr) & (cb >= eff_thr)
                     ys, xs = np.where(m)
                     if len(ys) >= 16:
-                        src_lc.append(_apply_sim3(win_to_global[-1], pl[ys, xs].astype(np.float64)))
+                        src_lc.append(_apply_sim3(win_to_global[lc_win_b], pl[ys, xs].astype(np.float64)))
                         dst_lc.append(_apply_sim3((s_b, R_b, t_b), pb[ys, xs].astype(np.float64)))
                         w_lc.append(np.minimum(cl[ys, xs], cb[ys, xs]).astype(np.float64))
 
@@ -3258,22 +3279,101 @@ def reconstruct_multiview_pointmaps(
                 sub = np.linspace(0, len(src_arr) - 1, max_corr_pts, dtype=int)
                 src_arr, dst_arr, w_arr = src_arr[sub], dst_arr[sub], w_arr[sub]
             s_lc, R_lc, t_lc, lc_diag = _huber_sim3_align(src_arr, dst_arr, weights=w_arr, rel_tol=rel_depth_tol)
-            loop_closures = 1
-            loop_max_err = lc_diag["median_err"]
-            # Rodrigues axis-angle decomposition of R_lc for smooth SO(3) + Sim(3) loop closure composition
-            cos_a = float(np.clip((np.trace(R_lc) - 1.0) * 0.5, -1.0, 1.0))
-            ang_lc = float(np.arccos(cos_a))
-            if ang_lc > 1e-6 and abs(ang_lc - np.pi) > 1e-4:
-                ax_lc = np.array([R_lc[2, 1] - R_lc[1, 2], R_lc[0, 2] - R_lc[2, 0], R_lc[1, 0] - R_lc[0, 1]], dtype=np.float64)
-            else:
-                ax_lc = np.array([0.0, 1.0, 0.0], dtype=np.float64)
-                ang_lc = 0.0
-            n_w = len(win_to_global)
-            for wk in range(1, n_w):
-                alpha_k = wk / float(max(1, n_w - 1))
-                R_step = R_lc if wk == n_w - 1 else _rodrigues_np(ax_lc, alpha_k * ang_lc)
-                step_sim = (s_lc ** alpha_k, R_step, alpha_k * t_lc)
-                win_to_global[wk] = _compose_sim3(step_sim, win_to_global[wk])
+            if lc_diag["inlier_count"] >= 64 and lc_diag["rel_err"] <= max(rel_depth_tol * 2.5, 0.15):
+                loop_closures = 1
+                loop_max_err = lc_diag["median_err"]
+                cos_a = float(np.clip((np.trace(R_lc) - 1.0) * 0.5, -1.0, 1.0))
+                ang_lc = float(np.arccos(cos_a))
+                if ang_lc > 1e-6 and abs(ang_lc - np.pi) > 1e-4:
+                    ax_lc = np.array([R_lc[2, 1] - R_lc[1, 2], R_lc[0, 2] - R_lc[2, 0], R_lc[1, 0] - R_lc[0, 1]], dtype=np.float64)
+                else:
+                    ax_lc = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+                    ang_lc = 0.0
+                span_w = max(1, lc_win_b - lc_win_a)
+                for wk in range(lc_win_a + 1, len(win_to_global)):
+                    alpha_k = min(1.0, (wk - lc_win_a) / float(span_w))
+                    R_step = R_lc if alpha_k >= 1.0 else _rodrigues_np(ax_lc, alpha_k * ang_lc)
+                    step_sim = (s_lc ** alpha_k, R_step, alpha_k * t_lc)
+                    win_to_global[wk] = _compose_sim3(step_sim, win_to_global[wk])
+
+    # Global COLMAP anchor alignment: if drift-free BA camera anchors exist (>= 6), snap/de-drift windows onto them
+    if anchor_positions:
+        glob_vggt_c, glob_col_c = [], []
+        for wk, w_indices in enumerate(windows):
+            ext_wk = win_preds[wk]["extrinsic"]
+            for li, gi in enumerate(w_indices):
+                nm = ordered_names[gi]
+                if nm in anchor_positions:
+                    R_l = ext_wk[li, :3, :3].astype(np.float64)
+                    t_l = ext_wk[li, :3, 3].astype(np.float64)
+                    C_l = -R_l.T @ t_l
+                    C_g = _apply_sim3(win_to_global[wk], C_l.reshape(1, 3))[0]
+                    glob_vggt_c.append(C_g)
+                    glob_col_c.append(np.asarray(anchor_positions[nm], dtype=np.float64))
+        if len(glob_vggt_c) >= 6:
+            s_ga, R_ga, t_ga, _ = _huber_sim3_align(
+                np.vstack(glob_vggt_c), np.vstack(glob_col_c), rel_tol=max(rel_depth_tol * 2.0, 0.10)
+            )
+            for wk in range(len(win_to_global)):
+                win_to_global[wk] = _compose_sim3((s_ga, R_ga, t_ga), win_to_global[wk])
+            # Per-window re-anchoring onto COLMAP drift-free backbone + smooth bridging for non-anchored windows
+            anchored_wins: dict[int, tuple[float, np.ndarray, np.ndarray]] = {}
+            for wk, w_indices in enumerate(windows):
+                ext_wk = win_preds[wk]["extrinsic"]
+                w_src, w_dst = [], []
+                for li, gi in enumerate(w_indices):
+                    nm = ordered_names[gi]
+                    if nm in anchor_positions:
+                        R_l = ext_wk[li, :3, :3].astype(np.float64)
+                        t_l = ext_wk[li, :3, 3].astype(np.float64)
+                        w_src.append(-R_l.T @ t_l)
+                        w_dst.append(np.asarray(anchor_positions[nm], dtype=np.float64))
+                if len(w_src) >= 6:
+                    w_src_arr = np.vstack(w_src)
+                    w_dst_arr = np.vstack(w_dst)
+                    sv = np.linalg.svd(w_src_arr - w_src_arr.mean(axis=0), compute_uv=False)
+                    if len(sv) >= 2 and (sv[1] / max(sv[0], 1e-8)) > 0.10:
+                        s_wk, R_wk, t_wk, d_wk = _huber_sim3_align(
+                            w_src_arr, w_dst_arr, rel_tol=max(rel_depth_tol * 2.0, 0.10)
+                        )
+                        if d_wk["inlier_count"] >= 6 and d_wk["rel_err"] <= 0.08:
+                            anchored_wins[wk] = (s_wk, R_wk, t_wk)
+            if anchored_wins:
+                def _inv_sim3(sim):
+                    s_i, R_i, t_i = sim
+                    inv_s = 1.0 / max(float(s_i), 1e-8)
+                    return (inv_s, R_i.T, -inv_s * (R_i.T @ t_i))
+
+                pre_global = list(win_to_global)
+                anchor_deltas = {
+                    ak: _compose_sim3(sim_ak, _inv_sim3(pre_global[ak]))
+                    for ak, sim_ak in anchored_wins.items()
+                }
+                for ak, sim_ak in anchored_wins.items():
+                    win_to_global[ak] = sim_ak
+                a_keys = sorted(anchored_wins.keys())
+                for wk in range(len(win_to_global)):
+                    if wk in anchored_wins:
+                        continue
+                    prev_k = max((k for k in a_keys if k < wk), default=None)
+                    next_k = min((k for k in a_keys if k > wk), default=None)
+                    if prev_k is not None and next_k is not None:
+                        s_p, R_p, t_p = anchor_deltas[prev_k]
+                        s_n, R_n, t_n = anchor_deltas[next_k]
+                        alpha = (wk - prev_k) / float(next_k - prev_k)
+                        R_rel = R_n @ R_p.T
+                        ang = float(np.arccos(np.clip((np.trace(R_rel) - 1.0) * 0.5, -1.0, 1.0)))
+                        if ang > 1e-6 and abs(ang - np.pi) > 1e-4:
+                            ax = np.array([R_rel[2, 1] - R_rel[1, 2], R_rel[0, 2] - R_rel[2, 0], R_rel[1, 0] - R_rel[0, 1]], dtype=np.float64)
+                            R_b = _rodrigues_np(ax, alpha * ang) @ R_p
+                        else:
+                            R_b = R_p
+                        delta_b = ((s_p ** (1.0 - alpha)) * (s_n ** alpha), R_b, (1.0 - alpha) * t_p + alpha * t_n)
+                        win_to_global[wk] = _compose_sim3(delta_b, pre_global[wk])
+                    elif prev_k is not None:
+                        win_to_global[wk] = _compose_sim3(anchor_deltas[prev_k], pre_global[wk])
+                    elif next_k is not None:
+                        win_to_global[wk] = _compose_sim3(anchor_deltas[next_k], pre_global[wk])
 
     # Aggregate aligned per-frame extrinsics, intrinsics, RGB images, world pointmaps & depths
     frame_extrinsics: dict[int, list[tuple[np.ndarray, np.ndarray, float]]] = {}

@@ -44,6 +44,7 @@
         <nav class="nav-links" aria-label="Primary Navigation">
           <a href="#upload-portal-card">Upload Asset</a>
           <a href="#workflow">Pipeline</a>
+          <a href="#capture-guide">Capture Guide</a>
           <a href="#specs">Architecture</a>
         </nav>
 
@@ -230,6 +231,51 @@
         </div>
       </section>
 
+      <!-- Capture SOP Guide -->
+      <section id="capture-guide" class="section">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Field Capture Protocol</div>
+            <h2 class="section-title">How to Shoot for Clean 3D Reconstruction</h2>
+          </div>
+          <span class="upload-formats-chip">Target: 60–90s · 1080p/4K 30fps · 1x Lens</span>
+        </div>
+
+        <div class="sop-grid">
+          <article class="sop-card">
+            <div class="sop-badge tabular-nums">01 // PHONE &amp; LENS LOCK</div>
+            <h3>Use 1x Main Lens + AE/AF Lock</h3>
+            <p>Shoot in landscape (or steady portrait) at 1080p/4K 30fps using your standard 1x lens—avoid 0.5x ultrawide edge distortion or digital zoom. Tap and hold on a mid-lit wall to lock focus and exposure so auto-brightness doesn't shift mid-loop.</p>
+          </article>
+          <article class="sop-card">
+            <div class="sop-badge tabular-nums">02 // LIGHTING &amp; PREP</div>
+            <h3>Even Room Lighting, Zero Motion</h3>
+            <p>Turn on all ceiling and lamp lights and keep curtains diffused so textured surfaces stay crisp without harsh silhouette glare. Keep chairs, doors, pets, and people completely stationary during the entire take.</p>
+          </article>
+          <article class="sop-card">
+            <div class="sop-badge tabular-nums">03 // TRANSLATION ORBIT</div>
+            <h3>Walk Steadily Around the Perimeter</h3>
+            <p>Walk slowly (~0.3 m/s) along an inner loop 1.2–2.5 m from walls, pointing outward across furniture and corners. Always step sideways/forward—never stand in one place and swivel like a panorama, as camera translation creates depth parallax.</p>
+          </article>
+          <article class="sop-card">
+            <div class="sop-badge tabular-nums">04 // CORNERS &amp; LOOP CLOSURE</div>
+            <h3>Slow Corners &amp; Overlap Starting Wall</h3>
+            <p>Slow down in cluttered corners and tilt gently to capture floor-to-ceiling transitions rather than whipping fast. Finish by walking back past your exact starting wall and holding it in view for 3–5 seconds so loop closure locks start to finish.</p>
+          </article>
+        </div>
+
+        <div class="sop-callout-row">
+          <div class="sop-callout is-do">
+            <strong>Do This</strong>
+            One continuous 60–90s single-lens video with slow translation steps, steady AE/AF lock, and an explicit 3–5s overlap back onto your starting corner.
+          </div>
+          <div class="sop-callout is-avoid">
+            <strong>Avoid This</strong>
+            Fast wrist turns (rolling-shutter smear), standing still and spinning in place, mixed video + still photos, dim corners, or stopping before returning to the start wall.
+          </div>
+        </div>
+      </section>
+
       <!-- Technical Specifications -->
       <section id="specs" class="section">
         <div class="section-header">
@@ -251,7 +297,7 @@
             <tbody>
               <tr>
                 <td>Primary Viewport Engine</td>
-                <td>WebGL2 · ACES Filmic · GPU Radix Sort</td>
+                <td>WebGL2 · ACES Filmic · WASM SIMD Sort</td>
                 <td>92%+ Unobstructed Canvas</td>
               </tr>
               <tr>

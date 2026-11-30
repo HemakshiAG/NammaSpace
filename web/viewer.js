@@ -160,7 +160,9 @@ export class NammaSpaceViewer {
     const hasSharedArray = typeof SharedArrayBuffer !== 'undefined' && Boolean(window.crossOriginIsolated);
     const maxEngineSH = GaussianSplats3D.SplatBuffer?.CompressionLevels?.[0]?.SphericalHarmonicsDegrees?.[3] ? 3 : 2;
     return {
-      gpuAcceleratedSort: hasSharedArray && hasExtFloat,
+      // Experimental GPU radix sort in gaussian-splats-3d@0.4.7 produces blank frames on ANGLE/D3D11 WebGL2;
+      // multi-threaded WASM SIMD sort (via SharedArrayBuffer) renders reliably across all desktop GPUs.
+      gpuAcceleratedSort: false,
       hasSharedArray,
       hasExtFloat,
       maxEngineSH,
@@ -218,6 +220,7 @@ export class NammaSpaceViewer {
     try {
       let camPos = undefined;
       let camLookAt = undefined;
+      let camUp = [0, -1, 0];
 
       if (this.navPath) {
         try {
@@ -244,6 +247,9 @@ export class NammaSpaceViewer {
               const p = cam.pos, fwd = cam.forward;
               camPos = p;
               camLookAt = [p[0] + fwd[0], p[1] + fwd[1], p[2] + fwd[2]];
+              if (Array.isArray(cam.up) && cam.up.length === 3) {
+                camUp = cam.up;
+              }
               this.baseFlySpeed = this._computeSceneFlySpeed(cd.cameras);
 
               const nPois = Math.min(6, cd.cameras.length);
@@ -270,7 +276,7 @@ export class NammaSpaceViewer {
         this._overviewPose = {
           pos: [...camPos],
           target: [...camLookAt],
-          up: [0, -1, 0],
+          up: [...camUp],
         };
       }
 
@@ -281,7 +287,7 @@ export class NammaSpaceViewer {
           this._overviewPose = {
             pos: [...camPos],
             target: [...camLookAt],
-            up: Array.isArray(this.initialPose.up) ? [...this.initialPose.up] : [0, -1, 0],
+            up: Array.isArray(this.initialPose.up) ? [...this.initialPose.up] : [...camUp],
           };
         }
       }
@@ -296,13 +302,15 @@ export class NammaSpaceViewer {
       const effectiveSH = Math.min(desiredSH, caps.maxEngineSH);
 
       const baseViewerOpts = {
-        cameraUp: (this.initialPose && Array.isArray(this.initialPose.up)) ? this.initialPose.up : [0, -1, 0],
+        cameraUp: (this.initialPose && Array.isArray(this.initialPose.up)) ? this.initialPose.up : camUp,
         selfDrivenMode: true,
         useBuiltInControls: true,
         rootElement: this.container,
         renderMode: GaussianSplats3D.RenderMode.OnChange,
         antialiased: true,
         kernel2DSize: 0.3,
+        sharedMemoryForWorkers: caps.hasSharedArray,
+        enableSIMDInSort: true,
         gpuAcceleratedSort: caps.gpuAcceleratedSort,
         sphericalHarmonicsDegree: effectiveSH,
       };

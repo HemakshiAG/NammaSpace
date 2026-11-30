@@ -1,5 +1,26 @@
 [
   {
+    "job_id": "job_1796001194_3f4cdc",
+    "filename": "namma_space_assets.zip",
+    "type": "zip",
+    "size_mb": 155.79,
+    "status": "completed",
+    "created_at": 1796001194,
+    "completed_at": 1796001195,
+    "details": {
+      "scene": "scene.splat",
+      "cameras": true,
+      "saved_assets": [
+        "scene.splat",
+        "scene.ply",
+        "cameras.json",
+        "quality_report.json",
+        "nav_data.json"
+      ]
+    },
+    "error": null
+  },
+  {
     "job_id": "job_1795757915_89038e",
     "filename": "namma_space_assets.zip",
     "type": "zip",
